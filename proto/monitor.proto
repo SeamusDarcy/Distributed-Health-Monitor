@@ -1,0 +1,64 @@
+// proto file for agent and collector to agree on how they will talk to each other
+syntax = "proto3";
+
+package dhm; // put everything in this file under dhm (distributed health monitor) which is the namespace in C++
+
+// list of things one program can ask another to do
+// RPC -> Remote Procedure call, like calling a method but it runs in the other program
+service Monitor {
+  rpc Report(HealthReport) returns (ReportAck);
+  rpc GetStatus(StatusRequest) returns (ClusterStatus);
+}
+
+// Health report -> msg agent sends to collector
+message HealthReport {
+  string agent_name = 1;
+  uint64 seq = 2;
+  int64 sent_at_ms = 3;
+  int64 interval_ms = 4;
+  optional double cpu_percent = 5;      // unset on the first sample. optional let us check if a value was sent at all
+  double mem_used_percent = 6;
+  double disk_used_percent = 7;
+  optional double temperature_c = 8;    // unset when there is no sensor
+  int64 uptime_s = 9;
+}
+
+//  every RPC needs a message, even if it has no fields
+
+// collectors reply to report
+message ReportAck {}
+
+// asks for status of everything, so no parameters needed
+message StatusRequest {}
+
+enum AgentState {
+  AGENT_STATE_UNKNOWN = 0;
+  AGENT_STATE_UP = 1;
+  AGENT_STATE_DOWN = 2;
+}
+
+message AgentStatus {
+  string name = 1;
+  AgentState state = 2;
+  optional int64 last_seen_ms = 3;      // unset until the first report
+  HealthReport latest_report = 4;
+}
+
+message ServiceStatus {
+  string name = 1;
+  string type = 2;                          // http, tcp, dns or backup
+  optional bool last_check_passed = 3;      // unset until the first check
+  optional int64 last_latency_ms = 4;       // unset until the first check
+  string last_error = 5;                    // empty when there is no error
+  optional double uptime_percent = 6;       // unset until the first check
+  double slo_target_percent = 7;
+  double budget_remaining_percent = 8;
+  optional double burn_rate_1h = 9;         // unset with no results in the last hour
+  bool incident_open = 10;
+}
+
+// reply to getStatus
+message ClusterStatus {
+  repeated AgentStatus agents = 1;         // repeated makes it a list with 0 or more items     
+  repeated ServiceStatus services = 2;
+}

@@ -8,15 +8,28 @@ find_package(gRPC CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 
+add_library(dhm-proto proto/monitor.proto)
+target_link_libraries(dhm-proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
+
+protobuf_generate(TARGET dhm-proto LANGUAGE cpp
+        IMPORT_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/proto)
+
+protobuf_generate(TARGET dhm-proto LANGUAGE grpc
+        IMPORT_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/proto
+        PLUGIN protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>
+        GENERATE_EXTENSIONS .grpc.pb.h .grpc.pb.cc)
+
+target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+
 add_executable(dhm-agent src/agent/main.cpp)
-target_link_libraries(dhm-agent PRIVATE gRPC::grpc++ protobuf::libprotobuf)
+target_link_libraries(dhm-agent PRIVATE dhm-proto)
 
 add_executable(dhm-collector src/collector/main.cpp)
-target_link_libraries(dhm-collector PRIVATE gRPC::grpc++ protobuf::libprotobuf)
+target_link_libraries(dhm-collector PRIVATE dhm-proto)
 
 enable_testing()
 include(GoogleTest)
 
 add_executable(smoke_test tests/smoke_test.cpp)
-target_link_libraries(smoke_test PRIVATE GTest::gtest_main)
+target_link_libraries(smoke_test PRIVATE dhm-proto GTest::gtest_main)
 gtest_discover_tests(smoke_test)
