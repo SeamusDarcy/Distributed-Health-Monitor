@@ -22,7 +22,8 @@ protobuf_generate(TARGET dhm-proto LANGUAGE grpc
 target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
 add_executable(dhm-agent src/agent/main.cpp)
-target_link_libraries(dhm-agent PRIVATE dhm-proto)
+target_link_libraries(dhm-agent PRIVATE dhm-proto
+        absl::flags absl::flags_parse absl::status)
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto
