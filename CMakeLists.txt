@@ -25,7 +25,8 @@ add_executable(dhm-agent src/agent/main.cpp)
 target_link_libraries(dhm-agent PRIVATE dhm-proto)
 
 add_executable(dhm-collector src/collector/main.cpp)
-target_link_libraries(dhm-collector PRIVATE dhm-proto)
+target_link_libraries(dhm-collector PRIVATE dhm-proto
+        absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize)
 
 enable_testing()
 include(GoogleTest)
