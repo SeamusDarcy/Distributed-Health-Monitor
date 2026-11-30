@@ -30,3 +30,19 @@
 - Port sharing -> Linux lets two gRPC servers use the same port by default, turned off so a second collector fails to start 
 - server->Wait() -> keeps the program running, without it main would end straight away 
 - Linking -> #include lets the code see what a library offers, linking adds the library's compiled code to the program 
+
+## Agent
+- Channel -> the connection to the collector, only connects once something is sent 
+- Stub -> object generated from the proto, calling a method on it runs that method in the collector 
+- ClientContext -> settings for one request, like the deadline, need a new one for each request 
+- Deadline -> time the request has to finish by, set to 2s so the agent can't get stuck waiting on the collector 
+- UNAVAILABLE -> couldn't connect, like when the collector isn't running 
+- DEADLINE_EXCEEDED -> no reply in time, like when the collector is frozen 
+- absl::Status -> says if something worked, and if not why, used for errors instead of exceptions 
+- static_cast -> converts a value from one type to another, here gRPC's error code to Abseil's 
+- inline -> lets a function be written in a header that more than one file includes 
+- & -> reference, lets a function use the original without making a copy 
+- * before a pointer -> gets the thing it points to, like *stub 
+- auto -> compiler works out the type for us 
+- std::cout and std::cerr -> print normal messages and error messages 
+- Exit code -> number a program returns when it ends, 0 means it worked and anything else means it failed 
