@@ -27,11 +27,13 @@ target_link_libraries(dhm-agent PRIVATE dhm-proto
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto
-        absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize)
+        absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize absl::strings)
 
 enable_testing()
 include(GoogleTest)
 
 add_executable(smoke_test tests/smoke_test.cpp)
-target_link_libraries(smoke_test PRIVATE dhm-proto GTest::gtest_main)
+target_include_directories(smoke_test PRIVATE src)
+target_link_libraries(smoke_test PRIVATE dhm-proto GTest::gmock GTest::gtest_main
+        absl::log absl::log_sink absl::log_sink_registry absl::status absl::strings)
 gtest_discover_tests(smoke_test)
