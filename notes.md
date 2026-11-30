@@ -27,7 +27,7 @@
 - 0.0.0.0 -> accept connections on every network interface, so other machines can reach the collector 
 - ServerBuilder -> sets up the address and service, BuildAndStart then starts the server 
 - Insecure credentials -> no encryption, because we rely on Tailscale's private network 
-- Port sharing -> Linux lets two gRPC servers use the same port by default, turned off so a second collector fails to start 
+- Port sharing -> on Linux gRPC lets two servers use the same port by default, turned off so a second collector fails to start 
 - server->Wait() -> keeps the program running, without it main would end straight away 
 - Linking -> #include lets the code see what a library offers, linking adds the library's compiled code to the program 
 
@@ -46,3 +46,14 @@
 - auto -> compiler works out the type for us 
 - std::cout and std::cerr -> print normal messages and error messages 
 - Exit code -> number a program returns when it ends, 0 means it worked and anything else means it failed 
+
+## Smoke test
+- Smoke test -> quick test that checks the main parts work together, here a report going from agent to collector 
+- GoogleTest -> library we use to write and run tests 
+- TEST -> makes one test, takes a group name and a test name 
+- ASSERT -> if it fails the test stops there, used when the rest can't work without it 
+- EXPECT -> if it fails the test carries on, so we see every failure 
+- Port 0 -> asks for any free port, so the test doesn't clash with a running collector 
+- Log sink -> gets every log message, used so the test can check what the collector received 
+- std::vector -> list that grows as you add to it 
+- CTest -> CMake's tool that runs all the tests 
