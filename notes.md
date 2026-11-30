@@ -11,3 +11,22 @@
 - StatusRequest -> asks for the status of everything, so don't need to specify anything 
 - ClusterStatus -> reply to getStatus 
 - repeated -> makes a field a list with 0 or more items 
+
+## Collector
+- Header (.h) -> file other files can pull in with #include, so the test can use the class too 
+- #pragma once -> stops a header being included twice in the same file 
+- MonitorService -> our class that says what the collector does when a request comes in, built on the class generated from the proto 
+- final -> nothing can build on our class 
+- override -> replaces the base class's function, compiler gives an error if it doesn't match the original 
+- Pointer (*) -> points to something, like the incoming report, use -> to read from it 
+- const -> can only read it, not change it 
+- ? : -> short if/else, used to print n/a when an optional value wasn't sent instead of 0 
+- LOG(INFO) -> prints a message with the time, file and line 
+- grpc::Status::OK -> says the request worked, gRPC then sends back the ReportAck 
+- Flag -> setting passed when starting the program, like --listen 
+- 0.0.0.0 -> accept connections on every network interface, so other machines can reach the collector 
+- ServerBuilder -> sets up the address and service, BuildAndStart then starts the server 
+- Insecure credentials -> no encryption, because we rely on Tailscale's private network 
+- Port sharing -> Linux lets two gRPC servers use the same port by default, turned off so a second collector fails to start 
+- server->Wait() -> keeps the program running, without it main would end straight away 
+- Linking -> #include lets the code see what a library offers, linking adds the library's compiled code to the program 
