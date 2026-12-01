@@ -18,9 +18,6 @@ absl::StatusOr<dhm::HealthReport> ReportBuilder::Build(absl::Time now) {
         return uptime.status();
     }
     const auto temperature = ReadTemperatureCelsius(root_);
-    if (!temperature.ok()) {
-        return temperature.status();
-    }
 
     dhm::HealthReport report;
     report.set_agent_name(name_);
@@ -32,8 +29,8 @@ absl::StatusOr<dhm::HealthReport> ReportBuilder::Build(absl::Time now) {
     report.set_mem_used_percent(*memory);
     report.set_disk_used_percent(*disk);
     report.set_uptime_s(*uptime);
-    if (temperature->has_value()) {
-        report.set_temperature_c(**temperature);
+    if (temperature) {
+        report.set_temperature_c(*temperature);
     }
     return report;
 }

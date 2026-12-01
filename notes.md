@@ -116,7 +116,6 @@
 ## Temperature reader
 - Thermal zone -> a temperature sensor Linux shows as a folder in /sys/class/thermal, thermal_zone0 is the first 
 - Millidegrees -> thousandths of a degree, so 48312 means 48.312°C 
-- absl::IsNotFound -> checks if a status is the NotFound error, here that means no sensor, which is fine and not an error 
 
 ## Report builder
 - Report builder -> reads every metric and puts them into one HealthReport, it keeps the CPU reader so it remembers the last sample 
@@ -141,3 +140,11 @@
 - Compile definition -> value CMake passes into the code while building, here the path to the agent 
 - add_dependencies -> makes CMake build the agent before the test that runs it 
 - TIMEOUT -> stops a test that runs too long, without it an agent that did start would run forever 
+
+## Design changes
+- Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
+- Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
+- Fixture folders -> each test gets its own empty folder, so old files or another test can't change the result 
+- Shared test helpers -> fixtures.h has the code for making fake files, used by both reader and report tests 
+- Merged tests -> two report tests ran the same code, so now they're one 
+- now to current -> renamed in the CPU reader, now means the time everywhere else 

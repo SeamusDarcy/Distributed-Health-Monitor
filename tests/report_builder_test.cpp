@@ -1,25 +1,18 @@
-#include <filesystem>
-#include <fstream>
-
 #include <gtest/gtest.h>
 
 #include "agent/report_builder.h"
+#include "fixtures.h"
 
-// a fresh fixture root holding every file a report needs, apart from a thermal zone
-std::filesystem::path FixtureRoot() {
-    const std::filesystem::path root =
-        std::filesystem::path(testing::TempDir()) /
-        testing::UnitTest::GetInstance()->current_test_info()->name();
-    std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "proc");
-    std::ofstream(root / "proc/stat") << "cpu 100 0 0 900 0 0 0 0\n";
-    std::ofstream(root / "proc/meminfo") << "MemTotal: 1000 kB\nMemAvailable: 250 kB\n";
-    std::ofstream(root / "proc/uptime") << "3600.00 9000.00\n";
-    return root;
+// every file a report needs, apart from a thermal zone
+std::filesystem::path ReportFixtures() {
+    const auto root = NewFixtureRoot();
+    WriteFixture(root, "proc/stat", "cpu 100 0 0 900 0 0 0 0\n");
+    WriteFixture(root, "proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: 250 kB\n");
+    return WriteFixture(root, "proc/uptime", "3600.00 9000.00\n");
 }
 
 TEST(ReportBuilder, CarriesNameIntervalAndSendTime) {
-    ReportBuilder builder("pi", absl::Seconds(5), FixtureRoot(), testing::TempDir());
+    ReportBuilder builder("pi", absl::Seconds(5), ReportFixtures(), testing::TempDir());
 
     const auto report = builder.Build(absl::FromUnixMillis(1234567));
 
@@ -27,25 +20,17 @@ TEST(ReportBuilder, CarriesNameIntervalAndSendTime) {
     EXPECT_EQ(report->agent_name(), "pi");
     EXPECT_EQ(report->interval_ms(), 5000);
     EXPECT_EQ(report->sent_at_ms(), 1234567);
-}
-
-TEST(ReportBuilder, LeavesOutValuesThatDontExist) {
-    ReportBuilder builder("pi", absl::Seconds(5), FixtureRoot(), testing::TempDir());
-
-    const auto report = builder.Build(absl::UnixEpoch());
-
-    ASSERT_TRUE(report.ok()) << report.status();
+    // the first report has no CPU value, and the fixtures have no thermal zone
     EXPECT_FALSE(report->has_cpu_percent());
     EXPECT_FALSE(report->has_temperature_c());
 }
 
 TEST(ReportBuilder, CarriesEveryMetric) {
-    const auto root = FixtureRoot();
-    std::filesystem::create_directories(root / "sys/class/thermal/thermal_zone0");
-    std::ofstream(root / "sys/class/thermal/thermal_zone0/temp") << "48000\n";
+    const auto root = ReportFixtures();
+    WriteFixture(root, "sys/class/thermal/thermal_zone0/temp", "48000\n");
     ReportBuilder builder("pi", absl::Seconds(5), root, testing::TempDir());
     ASSERT_TRUE(builder.Build(absl::UnixEpoch()).ok());
-    std::ofstream(root / "proc/stat") << "cpu 150 0 0 950 0 0 0 0\n";
+    WriteFixture(root, "proc/stat", "cpu 150 0 0 950 0 0 0 0\n");
 
     const auto report = builder.Build(absl::UnixEpoch());
 
@@ -58,7 +43,17 @@ TEST(ReportBuilder, CarriesEveryMetric) {
 }
 
 TEST(ReportBuilder, FailsWhenAReaderFails) {
-    ReportBuilder builder("pi", absl::Seconds(5), FixtureRoot(), "/no/such/path");
+    ReportBuilder builder("pi", absl::Seconds(5), ReportFixtures(), "/no/such/path");
 
     EXPECT_EQ(builder.Build(absl::UnixEpoch()).status().code(), absl::StatusCode::kNotFound);
+}
+
+TEST(IntervalRange, StartsAtOneSecond) {
+    EXPECT_TRUE(IsValidInterval(absl::Seconds(1)));
+    EXPECT_FALSE(IsValidInterval(absl::Milliseconds(999)));
+}
+
+TEST(IntervalRange, EndsAtFiveMinutes) {
+    EXPECT_TRUE(IsValidInterval(absl::Minutes(5)));
+    EXPECT_FALSE(IsValidInterval(absl::Minutes(5) + absl::Milliseconds(1)));
 }

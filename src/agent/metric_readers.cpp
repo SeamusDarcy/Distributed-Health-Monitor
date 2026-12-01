@@ -81,19 +81,16 @@ absl::StatusOr<std::int64_t> ReadUptimeSeconds(const std::filesystem::path& root
     return static_cast<std::int64_t>(seconds);
 }
 
-absl::StatusOr<std::optional<double>> ReadTemperatureCelsius(const std::filesystem::path& root) {
+std::optional<double> ReadTemperatureCelsius(const std::filesystem::path& root) {
     const auto contents = ReadFile(root, "sys/class/thermal/thermal_zone0/temp");
-    if (absl::IsNotFound(contents.status())) {
-        return std::nullopt;
-    }
     if (!contents.ok()) {
-        return contents.status();
+        return std::nullopt;
     }
 
     std::istringstream fields(*contents);
     double millidegrees;
     if (!(fields >> millidegrees)) {
-        return absl::InvalidArgumentError("unexpected format in thermal_zone0/temp");
+        return std::nullopt;
     }
     return millidegrees / 1000;
 }
@@ -113,14 +110,14 @@ absl::StatusOr<std::optional<double>> CpuReader::Read() {
         return absl::InvalidArgumentError("unexpected format in proc/stat");
     }
     const std::int64_t busy = user + nice + system + irq + softirq + steal;
-    const Times now{busy, busy + idle + iowait};
+    const Times current{busy, busy + idle + iowait};
 
-    const std::optional<Times> before = std::exchange(previous_, now);
-    if (!before || now.total <= before->total) {
+    const std::optional<Times> before = std::exchange(previous_, current);
+    if (!before || current.total <= before->total) {
         return std::nullopt;
     }
     const double percent =
-        100.0 * (now.busy - before->busy) / (now.total - before->total);
+        100.0 * (current.busy - before->busy) / (current.total - before->total);
     // the kernel's iowait counter can go backwards, which could push this out of range
     return std::clamp(percent, 0.0, 100.0);
 }

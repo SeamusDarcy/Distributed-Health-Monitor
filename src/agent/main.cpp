@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const absl::Duration interval = absl::GetFlag(FLAGS_interval);
-    if (interval < absl::Seconds(1) || interval > absl::Seconds(300)) {
+    if (!IsValidInterval(interval)) {
         std::cerr << "--interval must be from 1s to 5m\n";
         return 1;
     }

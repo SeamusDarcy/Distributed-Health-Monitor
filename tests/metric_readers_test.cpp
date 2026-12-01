@@ -1,22 +1,10 @@
-#include <filesystem>
-#include <fstream>
-
 #include <gtest/gtest.h>
 
 #include "agent/metric_readers.h"
-
-// writes a fixture file under a fresh root for this test and returns the root
-std::filesystem::path WriteFixture(const std::string& file, const std::string& contents) {
-    const std::filesystem::path root =
-        std::filesystem::path(testing::TempDir()) /
-        testing::UnitTest::GetInstance()->current_test_info()->name();
-    std::filesystem::create_directories((root / file).parent_path());
-    std::ofstream(root / file) << contents;
-    return root;
-}
+#include "fixtures.h"
 
 TEST(MetricReaders, ReadsAFileUnderTheRoot) {
-    const auto root = WriteFixture("proc/uptime", "12.5 40.0\n");
+    const auto root = WriteFixture(NewFixtureRoot(), "proc/uptime", "12.5 40.0\n");
 
     const auto contents = ReadFile(root, "proc/uptime");
 
@@ -31,7 +19,7 @@ TEST(MetricReaders, MissingFileIsNotFound) {
 }
 
 TEST(MemoryReader, IsTotalMinusAvailableOverTotal) {
-    const auto root = WriteFixture("proc/meminfo",
+    const auto root = WriteFixture(NewFixtureRoot(), "proc/meminfo",
                                    "MemTotal:       1000 kB\n"
                                    "MemFree:         100 kB\n"
                                    "MemAvailable:    250 kB\n");
@@ -43,7 +31,8 @@ TEST(MemoryReader, IsTotalMinusAvailableOverTotal) {
 }
 
 TEST(MemoryReader, MissingAvailableIsAnError) {
-    const auto root = WriteFixture("proc/meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\n");
+    const auto root = WriteFixture(
+        NewFixtureRoot(), "proc/meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\n");
 
     EXPECT_EQ(ReadMemoryUsedPercent(root).status().code(),
               absl::StatusCode::kInvalidArgument);
@@ -81,43 +70,42 @@ TEST(DiskReader, MissingPathIsNotFound) {
 }
 
 TEST(UptimeReader, IsTheFirstNumberInWholeSeconds) {
-    const auto uptime = ReadUptimeSeconds(WriteFixture("proc/uptime", "3600.95 9000.00\n"));
+    const auto uptime = ReadUptimeSeconds(WriteFixture(
+        NewFixtureRoot(), "proc/uptime", "3600.95 9000.00\n"));
 
     ASSERT_TRUE(uptime.ok()) << uptime.status();
     EXPECT_EQ(*uptime, 3600);
 }
 
 TEST(UptimeReader, UnexpectedFormatIsAnError) {
-    const auto uptime = ReadUptimeSeconds(WriteFixture("proc/uptime", "\n"));
+    const auto uptime = ReadUptimeSeconds(WriteFixture(NewFixtureRoot(), "proc/uptime", "\n"));
 
     EXPECT_EQ(uptime.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 TEST(TemperatureReader, IsMillidegreesOverAThousand) {
-    const auto root = WriteFixture("sys/class/thermal/thermal_zone0/temp", "48312\n");
+    const auto root =
+        WriteFixture(NewFixtureRoot(), "sys/class/thermal/thermal_zone0/temp", "48312\n");
 
     const auto temperature = ReadTemperatureCelsius(root);
 
-    ASSERT_TRUE(temperature.ok()) << temperature.status();
-    EXPECT_DOUBLE_EQ(temperature->value(), 48.312);
+    ASSERT_TRUE(temperature.has_value());
+    EXPECT_DOUBLE_EQ(*temperature, 48.312);
 }
 
 TEST(TemperatureReader, NoThermalZoneHasNoValue) {
-    const auto temperature = ReadTemperatureCelsius(WriteFixture("proc/uptime", ""));
-
-    ASSERT_TRUE(temperature.ok()) << temperature.status();
-    EXPECT_FALSE(temperature->has_value());
+    EXPECT_FALSE(ReadTemperatureCelsius(NewFixtureRoot()).has_value());
 }
 
-TEST(TemperatureReader, UnexpectedFormatIsAnError) {
-    const auto root = WriteFixture("sys/class/thermal/thermal_zone0/temp", "\n");
+TEST(TemperatureReader, UnreadableValueHasNoValue) {
+    const auto root = WriteFixture(NewFixtureRoot(), "sys/class/thermal/thermal_zone0/temp", "\n");
 
-    EXPECT_EQ(ReadTemperatureCelsius(root).status().code(),
-              absl::StatusCode::kInvalidArgument);
+    EXPECT_FALSE(ReadTemperatureCelsius(root).has_value());
 }
 
 TEST(CpuReader, FirstSampleHasNoValue) {
-    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
+    CpuReader reader(WriteFixture(
+        NewFixtureRoot(), "proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
 
     const auto percent = reader.Read();
 
@@ -126,10 +114,11 @@ TEST(CpuReader, FirstSampleHasNoValue) {
 }
 
 TEST(CpuReader, IsBusyOverTotalOfTheChange) {
-    CpuReader reader(WriteFixture("proc/stat", "cpu 100 10 100 800 50 5 5 0 40 0\n"));
+    const auto root = NewFixtureRoot();
+    CpuReader reader(WriteFixture(root, "proc/stat", "cpu 100 10 100 800 50 5 5 0 40 0\n"));
     ASSERT_TRUE(reader.Read().ok());
     // busy rises by 60, 10 in each busy counter; idle and iowait by 70 and 70; guest is ignored
-    WriteFixture("proc/stat", "cpu 110 20 110 870 120 15 15 10 90 0\n");
+    WriteFixture(root, "proc/stat", "cpu 110 20 110 870 120 15 15 10 90 0\n");
 
     const auto percent = reader.Read();
 
@@ -138,7 +127,8 @@ TEST(CpuReader, IsBusyOverTotalOfTheChange) {
 }
 
 TEST(CpuReader, UnchangedCountersHaveNoValue) {
-    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
+    CpuReader reader(WriteFixture(
+        NewFixtureRoot(), "proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
     ASSERT_TRUE(reader.Read().ok());
 
     const auto percent = reader.Read();
@@ -148,10 +138,11 @@ TEST(CpuReader, UnchangedCountersHaveNoValue) {
 }
 
 TEST(CpuReader, StaysInRangeWhenIowaitGoesBackwards) {
-    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 0 800 100 0 0 0\n"));
+    const auto root = NewFixtureRoot();
+    CpuReader reader(WriteFixture(root, "proc/stat", "cpu 100 0 0 800 100 0 0 0\n"));
     ASSERT_TRUE(reader.Read().ok());
     // busy rises by 100 but total only by 50
-    WriteFixture("proc/stat", "cpu 200 0 0 800 50 0 0 0\n");
+    WriteFixture(root, "proc/stat", "cpu 200 0 0 800 50 0 0 0\n");
 
     const auto percent = reader.Read();
 
@@ -160,7 +151,7 @@ TEST(CpuReader, StaysInRangeWhenIowaitGoesBackwards) {
 }
 
 TEST(CpuReader, UnexpectedFormatIsAnError) {
-    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0\n"));
+    CpuReader reader(WriteFixture(NewFixtureRoot(), "proc/stat", "cpu 100 0\n"));
 
     EXPECT_EQ(reader.Read().status().code(), absl::StatusCode::kInvalidArgument);
 }

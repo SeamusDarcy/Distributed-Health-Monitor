@@ -25,8 +25,9 @@ absl::StatusOr<double> ReadDiskUsedPercent(const std::filesystem::path& path);
 // whole seconds since the machine started
 absl::StatusOr<std::int64_t> ReadUptimeSeconds(const std::filesystem::path& root);
 
-// degrees Celsius from the first thermal zone, empty when the machine has none
-absl::StatusOr<std::optional<double>> ReadTemperatureCelsius(const std::filesystem::path& root);
+// degrees Celsius from the first thermal zone, empty when there's none or it can't be read,
+// so a bad sensor never stops the rest of the report
+std::optional<double> ReadTemperatureCelsius(const std::filesystem::path& root);
 
 class CpuReader {
 public:

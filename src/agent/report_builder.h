@@ -9,6 +9,11 @@
 #include "metric_readers.h"
 #include "monitor.pb.h"
 
+// the collector treats intervals outside this range as malformed
+inline bool IsValidInterval(absl::Duration interval) {
+    return interval >= absl::Seconds(1) && interval <= absl::Seconds(300);
+}
+
 class ReportBuilder {
 public:
     ReportBuilder(std::string name, absl::Duration interval,
