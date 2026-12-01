@@ -1,3 +1,4 @@
+#include <numeric>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -5,12 +6,16 @@
 #include "agent/agent_core.h"
 #include "fixtures.h"
 
-// keeps every report it's given instead of sending it
+// keeps reports instead of sending them, and fails while `up` is false
 class FakeTransport : public Transport {
 public:
     std::vector<dhm::HealthReport> sent;
+    bool up = true;
 
     absl::Status Send(const dhm::HealthReport& report) override {
+        if (!up) {
+            return absl::UnavailableError("collector is down");
+        }
         sent.push_back(report);
         return absl::OkStatus();
     }
@@ -28,7 +33,31 @@ protected:
         agent.Tick(start + absl::Seconds(seconds));
         return transport.sent.size();
     }
+
+    // makes `missed` reports while the collector is down, then one more once it's back,
+    // and returns the numbers of the reports that arrive
+    std::vector<std::uint64_t> SeqsSentAfterOutage(int missed) {
+        transport.up = false;
+        for (int i = 0; i < missed; ++i) {
+            SentAfterTickAt(i * 10);
+        }
+        transport.up = true;
+        SentAfterTickAt(missed * 10);
+
+        std::vector<std::uint64_t> seqs;
+        for (const auto& report : transport.sent) {
+            seqs.push_back(report.seq());
+        }
+        return seqs;
+    }
 };
+
+// the whole numbers from first to last
+std::vector<std::uint64_t> Range(std::uint64_t first, std::uint64_t last) {
+    std::vector<std::uint64_t> numbers(last - first + 1);
+    std::iota(numbers.begin(), numbers.end(), first);
+    return numbers;
+}
 
 TEST_F(AgentCoreTest, SendsOnTheFirstTickThenEveryInterval) {
     EXPECT_EQ(SentAfterTickAt(0), 1);
@@ -65,4 +94,12 @@ TEST_F(AgentCoreTest, NumbersReportsFromOne) {
     EXPECT_EQ(transport.sent[0].seq(), 1);
     EXPECT_EQ(transport.sent[1].seq(), 2);
     EXPECT_EQ(transport.sent[2].seq(), 3);
+}
+
+TEST_F(AgentCoreTest, KeepsThirtyUnsentReportsAndSendsOldestFirst) {
+    EXPECT_EQ(SeqsSentAfterOutage(29), Range(1, 30));
+}
+
+TEST_F(AgentCoreTest, DropsTheOldestReportWhenFull) {
+    EXPECT_EQ(SeqsSentAfterOutage(30), Range(2, 31));
 }

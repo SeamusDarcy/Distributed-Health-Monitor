@@ -20,10 +20,22 @@ void AgentCore::Tick(absl::Time now) {
         return;
     }
     report->set_seq(++seq_);
-    const absl::Status status = transport_.Send(*report);
-    if (!status.ok()) {
-        std::cerr << "could not send report " << seq_ << ": " << status << "\n";
-        return;
+    unsent_.push_back(*std::move(report));
+    if (unsent_.size() > kBufferSize) {
+        unsent_.pop_front();
     }
-    std::cout << "report " << seq_ << " acknowledged" << std::endl;
+    SendBuffered();
+}
+
+void AgentCore::SendBuffered() {
+    while (!unsent_.empty()) {
+        const std::uint64_t seq = unsent_.front().seq();
+        const absl::Status status = transport_.Send(unsent_.front());
+        if (!status.ok()) {
+            std::cerr << "could not send report " << seq << ": " << status << "\n";
+            return;
+        }
+        std::cout << "report " << seq << " acknowledged" << std::endl;
+        unsent_.pop_front();
+    }
 }

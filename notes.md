@@ -156,6 +156,15 @@
 ## Sequence numbers
 - Sequence number -> number on each report, starting at 1 and going up by one, shows the order reports were made in so an old one can't replace a newer one 
 
+## Report buffer
+- Buffer -> holds reports the collector hasn't received yet, so a short outage leaves no gap in the data 
+- Buffer limit -> at most 30 reports, when full the oldest is dropped so a long outage can't keep using more memory 
+- std::deque -> list that's quick to add to and remove from at both ends, here new reports go in the back and the oldest leave from the front 
+- push_back, front and pop_front -> add to the end, look at the first item and remove the first item 
+- static constexpr -> a fixed value that belongs to the class and is known while building 
+- std::size_t -> whole number type used for sizes and counts, never negative 
+- std::iota -> fills a list with numbers going up by one, used in tests for the expected sequence numbers 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
