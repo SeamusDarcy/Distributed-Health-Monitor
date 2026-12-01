@@ -216,6 +216,16 @@
 - Test fixture class (SetUp) -> code that runs before each test, here it starts a collector on a free port 
 - std::make_unique -> makes an object and gives back a pointer that frees it for us 
 
+## Registry
+- Registry -> the collector's record of every configured agent, with the latest report it sent and when it arrived 
+- Receive time -> when the collector got the report, taken from its own clock because the agents' clocks can't be trusted 
+- std::map -> list of pairs looked up by a key, here the agent name, kept in order of the name 
+- Mutex in the core -> gRPC handles requests on several threads, so every read and write of the registry takes the lock 
+- mutable -> lets a function marked const still lock the mutex 
+- GetStatus -> gives a copy of the registry as a ClusterStatus, one entry per configured agent 
+- Dangling reference -> a reference to something already destroyed, looping over part of a temporary does this, so the temporary goes in a variable first 
+- Brace trap -> Config{{"a", "b"}} reads two strings as the start and end of a list, so the list is spelled out 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 

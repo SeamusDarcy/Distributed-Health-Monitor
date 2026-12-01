@@ -21,6 +21,7 @@ absl::Status CollectorCore::Validate(const dhm::HealthReport& report) const {
     if (report.agent_name().empty()) {
         return absl::InvalidArgumentError("agent_name: must not be empty");
     }
+    // the names never change after the start, so no lock is needed here
     if (!agents_.contains(report.agent_name())) {
         return absl::InvalidArgumentError(
             absl::StrCat("agent_name: unknown agent \"", report.agent_name(), "\""));
@@ -45,7 +46,28 @@ absl::Status CollectorCore::Validate(const dhm::HealthReport& report) const {
     return absl::OkStatus();
 }
 
-absl::Status CollectorCore::OnReport(const dhm::HealthReport& report) {
+absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time received) {
     // nothing is changed before the report has passed every check
-    return Validate(report);
+    if (const auto status = Validate(report); !status.ok()) {
+        return status;
+    }
+    const std::lock_guard lock(mutex_);
+    Agent& agent = agents_.at(report.agent_name());
+    agent.latest = report;
+    agent.received = received;
+    return absl::OkStatus();
+}
+
+dhm::ClusterStatus CollectorCore::GetStatus() const {
+    dhm::ClusterStatus status;
+    const std::lock_guard lock(mutex_);
+    for (const auto& [name, agent] : agents_) {
+        dhm::AgentStatus* entry = status.add_agents();
+        entry->set_name(name);
+        if (agent.latest) {
+            entry->set_last_seen_ms(absl::ToUnixMillis(agent.received));
+            *entry->mutable_latest_report() = *agent.latest;
+        }
+    }
+    return status;
 }

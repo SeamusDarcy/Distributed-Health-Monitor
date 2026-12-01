@@ -3,6 +3,7 @@
 #include <string>
 
 #include <absl/log/log.h>
+#include <absl/time/clock.h>
 #include <absl/strings/str_cat.h>
 #include <grpcpp/grpcpp.h>
 
@@ -16,7 +17,7 @@ public:
 private:
     grpc::Status Report(grpc::ServerContext*, const dhm::HealthReport* report,
                         dhm::ReportAck*) override {
-        const absl::Status status = core_.OnReport(*report);
+        const absl::Status status = core_.OnReport(*report, absl::Now());
         if (!status.ok()) {
             LOG(WARNING) << "rejected report from \"" << report->agent_name()
                          << "\": " << status.message();

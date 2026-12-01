@@ -1,4 +1,6 @@
 #include <limits>
+#include <thread>
+#include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -20,9 +22,27 @@ dhm::HealthReport ValidReport() {
 
 class CollectorCoreTest : public testing::Test {
 protected:
-    CollectorCore core{Config{{"pi", "laptop"}}};
+    // spelled out, as two bare strings in braces would be read as the start and end of a list
+    CollectorCore core{Config{std::vector<std::string>{"pi", "laptop"}}};
 
-    absl::Status Report(const dhm::HealthReport& report) { return core.OnReport(report); }
+    const absl::Time start = absl::FromUnixSeconds(1000);
+
+    absl::Status Report(const dhm::HealthReport& report, double seconds = 0) {
+        return core.OnReport(report, start + absl::Seconds(seconds));
+    }
+
+    // the status entry of one configured agent
+    dhm::AgentStatus Agent(const std::string& name) {
+        // kept in a variable, as a loop over a part of a temporary would use it after it's gone
+        const auto status = core.GetStatus();
+        for (const auto& agent : status.agents()) {
+            if (agent.name() == name) {
+                return agent;
+            }
+        }
+        ADD_FAILURE() << "no agent " << name;
+        return {};
+    }
 };
 
 TEST_F(CollectorCoreTest, AcceptsAValidReport) {
@@ -84,4 +104,70 @@ TEST_F(CollectorCoreTest, IntervalMustBeOneSecondToFiveMinutes) {
         EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument) << bad;
         EXPECT_THAT(status.message(), HasSubstr("interval_ms"));
     }
+}
+
+TEST_F(CollectorCoreTest, KeepsTheLatestReportAndWhenItArrived) {
+    auto first = ValidReport();
+    first.set_mem_used_percent(10);
+    auto second = ValidReport();
+    second.set_seq(2);
+    second.set_mem_used_percent(20);
+    Report(first, 5);
+    Report(second, 15);
+
+    const auto pi = Agent("pi");
+
+    EXPECT_EQ(pi.latest_report().seq(), 2);
+    EXPECT_DOUBLE_EQ(pi.latest_report().mem_used_percent(), 20);
+    EXPECT_EQ(pi.last_seen_ms(), 1015000);
+}
+
+TEST_F(CollectorCoreTest, AgentsAreKeptApart) {
+    auto from_laptop = ValidReport();
+    from_laptop.set_agent_name("laptop");
+    Report(ValidReport());
+    Report(from_laptop, 3);
+
+    EXPECT_EQ(Agent("pi").last_seen_ms(), 1000000);
+    EXPECT_EQ(Agent("laptop").last_seen_ms(), 1003000);
+}
+
+TEST_F(CollectorCoreTest, RejectedReportLeavesTheStatusUnchanged) {
+    Report(ValidReport(), 5);
+    const auto before = core.GetStatus().SerializeAsString();
+    auto bad = ValidReport();
+    bad.set_seq(2);
+    bad.set_mem_used_percent(101);
+    auto unknown = ValidReport();
+    unknown.set_agent_name("lapotp");
+
+    EXPECT_FALSE(Report(bad, 15).ok());
+    EXPECT_FALSE(Report(unknown, 15).ok());
+
+    EXPECT_EQ(core.GetStatus().SerializeAsString(), before);
+    EXPECT_FALSE(Agent("laptop").has_last_seen_ms());
+}
+
+// can't prove the lock is right without a thread checker, but a missing one would likely crash
+TEST_F(CollectorCoreTest, ManyThreadsCanReportAndReadAtOnce) {
+    std::vector<std::jthread> threads;
+    for (const char* name : {"pi", "laptop"}) {
+        threads.emplace_back([this, name] {
+            auto report = ValidReport();
+            report.set_agent_name(name);
+            for (int seq = 1; seq <= 2000; ++seq) {
+                report.set_seq(seq);
+                Report(report, seq);
+            }
+        });
+        threads.emplace_back([this] {
+            for (int i = 0; i < 2000; ++i) {
+                core.GetStatus();
+            }
+        });
+    }
+    threads.clear();
+
+    EXPECT_EQ(Agent("pi").latest_report().seq(), 2000);
+    EXPECT_EQ(Agent("laptop").latest_report().seq(), 2000);
 }
