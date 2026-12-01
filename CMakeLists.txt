@@ -21,6 +21,9 @@ protobuf_generate(TARGET dhm-proto LANGUAGE grpc
 
 target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
+add_library(dhm-metric-readers src/agent/metric_readers.cpp)
+target_link_libraries(dhm-metric-readers PUBLIC absl::status absl::statusor PRIVATE absl::strings)
+
 add_executable(dhm-agent src/agent/main.cpp)
 target_link_libraries(dhm-agent PRIVATE dhm-proto
         absl::flags absl::flags_parse absl::status)
@@ -37,3 +40,8 @@ target_include_directories(smoke_test PRIVATE src)
 target_link_libraries(smoke_test PRIVATE dhm-proto GTest::gmock GTest::gtest_main
         absl::log absl::log_sink absl::log_sink_registry absl::status absl::strings)
 gtest_discover_tests(smoke_test)
+
+add_executable(metric_readers_test tests/metric_readers_test.cpp)
+target_include_directories(metric_readers_test PRIVATE src)
+target_link_libraries(metric_readers_test PRIVATE dhm-metric-readers GTest::gtest_main)
+gtest_discover_tests(metric_readers_test)

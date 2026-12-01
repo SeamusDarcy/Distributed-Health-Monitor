@@ -57,3 +57,15 @@
 - Log sink -> gets every log message, used so the test can check what the collector received 
 - std::vector -> list that grows as you add to it 
 - CTest -> CMake's tool that runs all the tests 
+
+## Metric readers
+- /proc and /sys -> folders where Linux shows live info about the machine as files, like uptime and CPU counters 
+- Root path -> folder the readers start from, / on a real machine, tests give a folder of fake files instead 
+- Fixture -> fake file made for a test, so we know exactly what the reader should get 
+- .h and .cpp -> .h says what a function looks like, .cpp has the code that does the work 
+- Library -> compiled code that isn't a program on its own, both the agent and the tests can link it 
+- std::filesystem::path -> type for file paths, / joins two paths together 
+- std::ifstream -> opens a file for reading, ! on it is true if it couldn't open 
+- std::ostringstream -> builds up a string in memory, used to read the whole file into one string 
+- absl::StatusOr -> holds either a value or the error saying why there isn't one, use * to get the value 
+- NotFound -> error code for something that isn't there, like a missing file 
