@@ -52,3 +52,10 @@ add_executable(report_builder_test tests/report_builder_test.cpp)
 target_include_directories(report_builder_test PRIVATE src)
 target_link_libraries(report_builder_test PRIVATE dhm-agent-lib GTest::gtest_main)
 gtest_discover_tests(report_builder_test)
+
+add_executable(agent_binary_test tests/agent_binary_test.cpp)
+target_compile_definitions(agent_binary_test PRIVATE AGENT_PATH="$<TARGET_FILE:dhm-agent>")
+target_link_libraries(agent_binary_test PRIVATE GTest::gtest_main)
+add_dependencies(agent_binary_test dhm-agent)
+# without the check the agent would run forever, so the test needs a time limit
+gtest_discover_tests(agent_binary_test PROPERTIES TIMEOUT 10)

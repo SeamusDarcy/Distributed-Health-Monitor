@@ -132,3 +132,12 @@
 - ++seq -> adds 1 to seq and then uses the new value, so reports are numbered from 1 
 - -> and ** -> -> reaches into what a StatusOr or optional holds, ** gets the value from an optional inside a StatusOr 
 - std::endl -> new line that also prints straight away instead of waiting 
+
+## Agent binary test
+- Binary test -> runs the built program like we would from the terminal, used here because the --name check is in main 
+- popen -> runs a command and lets us read what it prints, pclose waits for it to finish and gives its status 
+- 2>&1 -> sends error messages to the same place as normal messages 
+- WIFEXITED and WEXITSTATUS -> check the program ended normally and get its exit code from the status 
+- Compile definition -> value CMake passes into the code while building, here the path to the agent 
+- add_dependencies -> makes CMake build the agent before the test that runs it 
+- TIMEOUT -> stops a test that runs too long, without it an agent that did start would run forever 
