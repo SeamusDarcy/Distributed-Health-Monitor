@@ -55,3 +55,14 @@ TEST_F(AgentCoreTest, ClockSetBackDoesNotStopReports) {
     EXPECT_EQ(SentAfterTickAt(-100), 2);
     EXPECT_EQ(SentAfterTickAt(-90), 3);
 }
+
+TEST_F(AgentCoreTest, NumbersReportsFromOne) {
+    SentAfterTickAt(0);
+    SentAfterTickAt(10);
+    SentAfterTickAt(20);
+
+    ASSERT_EQ(transport.sent.size(), 3);
+    EXPECT_EQ(transport.sent[0].seq(), 1);
+    EXPECT_EQ(transport.sent[1].seq(), 2);
+    EXPECT_EQ(transport.sent[2].seq(), 3);
+}

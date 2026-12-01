@@ -153,6 +153,9 @@
 - absl::InfinitePast -> a time before every other time, so the first tick always sends 
 - sleep_for -> pauses the program for a length of time 
 
+## Sequence numbers
+- Sequence number -> number on each report, starting at 1 and going up by one, shows the order reports were made in so an old one can't replace a newer one 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
