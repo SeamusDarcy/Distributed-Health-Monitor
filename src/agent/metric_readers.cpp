@@ -81,6 +81,23 @@ absl::StatusOr<std::int64_t> ReadUptimeSeconds(const std::filesystem::path& root
     return static_cast<std::int64_t>(seconds);
 }
 
+absl::StatusOr<std::optional<double>> ReadTemperatureCelsius(const std::filesystem::path& root) {
+    const auto contents = ReadFile(root, "sys/class/thermal/thermal_zone0/temp");
+    if (absl::IsNotFound(contents.status())) {
+        return std::nullopt;
+    }
+    if (!contents.ok()) {
+        return contents.status();
+    }
+
+    std::istringstream fields(*contents);
+    double millidegrees;
+    if (!(fields >> millidegrees)) {
+        return absl::InvalidArgumentError("unexpected format in thermal_zone0/temp");
+    }
+    return millidegrees / 1000;
+}
+
 absl::StatusOr<std::optional<double>> CpuReader::Read() {
     const auto contents = ReadFile(root_, "proc/stat");
     if (!contents.ok()) {

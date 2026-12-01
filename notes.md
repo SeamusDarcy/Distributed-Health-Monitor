@@ -112,3 +112,23 @@
 - Uptime -> how long the machine has been running since it last started 
 - /proc/uptime -> file with two numbers in seconds, the uptime and then the idle time of all cores added up 
 - Truncating -> turning a decimal into a whole number drops the part after the point, it doesn't round 
+
+## Temperature reader
+- Thermal zone -> a temperature sensor Linux shows as a folder in /sys/class/thermal, thermal_zone0 is the first 
+- Millidegrees -> thousandths of a degree, so 48312 means 48.312°C 
+- absl::IsNotFound -> checks if a status is the NotFound error, here that means no sensor, which is fine and not an error 
+
+## Report builder
+- Report builder -> reads every metric and puts them into one HealthReport, it keeps the CPU reader so it remembers the last sample 
+- Interval -> time between reports, set with --interval, has to be from 1s to 5m 
+- Send time -> when the report was made, stored as milliseconds since 1970 (Unix time) 
+- Passing in now -> the builder is given the time instead of reading the clock, so tests can pick any time 
+- Initializer list -> the part after : in a constructor, sets up the class's variables before the constructor body runs 
+- absl::Duration -> type for a length of time, flags can read it from text like 10s 
+- absl::Time -> type for a point in time, absl::Now() gives the current one 
+- while (true) -> loop that never ends, the agent runs until it's stopped, like with Ctrl+C 
+- steady_clock -> clock that only moves forward, even if the computer's time gets changed 
+- sleep_until -> pauses the program until a set time, so a slow send doesn't push every later report back 
+- ++seq -> adds 1 to seq and then uses the new value, so reports are numbered from 1 
+- -> and ** -> -> reaches into what a StatusOr or optional holds, ** gets the value from an optional inside a StatusOr 
+- std::endl -> new line that also prints straight away instead of waiting 

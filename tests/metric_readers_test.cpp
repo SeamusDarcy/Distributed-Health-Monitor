@@ -93,6 +93,29 @@ TEST(UptimeReader, UnexpectedFormatIsAnError) {
     EXPECT_EQ(uptime.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
+TEST(TemperatureReader, IsMillidegreesOverAThousand) {
+    const auto root = WriteFixture("sys/class/thermal/thermal_zone0/temp", "48312\n");
+
+    const auto temperature = ReadTemperatureCelsius(root);
+
+    ASSERT_TRUE(temperature.ok()) << temperature.status();
+    EXPECT_DOUBLE_EQ(temperature->value(), 48.312);
+}
+
+TEST(TemperatureReader, NoThermalZoneHasNoValue) {
+    const auto temperature = ReadTemperatureCelsius(WriteFixture("proc/uptime", ""));
+
+    ASSERT_TRUE(temperature.ok()) << temperature.status();
+    EXPECT_FALSE(temperature->has_value());
+}
+
+TEST(TemperatureReader, UnexpectedFormatIsAnError) {
+    const auto root = WriteFixture("sys/class/thermal/thermal_zone0/temp", "\n");
+
+    EXPECT_EQ(ReadTemperatureCelsius(root).status().code(),
+              absl::StatusCode::kInvalidArgument);
+}
+
 TEST(CpuReader, FirstSampleHasNoValue) {
     CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
 

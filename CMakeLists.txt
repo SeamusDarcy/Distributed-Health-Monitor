@@ -21,12 +21,14 @@ protobuf_generate(TARGET dhm-proto LANGUAGE grpc
 
 target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
-add_library(dhm-metric-readers src/agent/metric_readers.cpp)
-target_link_libraries(dhm-metric-readers PUBLIC absl::status absl::statusor PRIVATE absl::strings)
+add_library(dhm-agent-lib src/agent/metric_readers.cpp src/agent/report_builder.cpp)
+target_link_libraries(dhm-agent-lib
+        PUBLIC dhm-proto absl::status absl::statusor absl::time
+        PRIVATE absl::strings)
 
 add_executable(dhm-agent src/agent/main.cpp)
-target_link_libraries(dhm-agent PRIVATE dhm-proto
-        absl::flags absl::flags_parse absl::status)
+target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
+        absl::flags absl::flags_parse)
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto
@@ -43,5 +45,10 @@ gtest_discover_tests(smoke_test)
 
 add_executable(metric_readers_test tests/metric_readers_test.cpp)
 target_include_directories(metric_readers_test PRIVATE src)
-target_link_libraries(metric_readers_test PRIVATE dhm-metric-readers GTest::gtest_main)
+target_link_libraries(metric_readers_test PRIVATE dhm-agent-lib GTest::gtest_main)
 gtest_discover_tests(metric_readers_test)
+
+add_executable(report_builder_test tests/report_builder_test.cpp)
+target_include_directories(report_builder_test PRIVATE src)
+target_link_libraries(report_builder_test PRIVATE dhm-agent-lib GTest::gtest_main)
+gtest_discover_tests(report_builder_test)
