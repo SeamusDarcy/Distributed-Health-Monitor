@@ -7,14 +7,28 @@
 #include <absl/log/log.h>
 #include <grpcpp/grpcpp.h>
 
+#include "config.h"
 #include "monitor_service.h"
 
+ABSL_FLAG(std::string, config, "", "JSON config file with the agents");
 ABSL_FLAG(std::string, listen, "0.0.0.0:50051", "address to serve gRPC on");
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
     absl::InitializeLog();
     absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
+
+    const std::string config_file = absl::GetFlag(FLAGS_config);
+    if (config_file.empty()) {
+        LOG(ERROR) << "--config is required";
+        return 1;
+    }
+    const auto config = LoadConfig(config_file);
+    if (!config.ok()) {
+        LOG(ERROR) << "invalid config " << config_file << ": " << config.status().message();
+        return 1;
+    }
+    LOG(INFO) << "loaded " << config->agents.size() << " agents from " << config_file;
 
     const std::string address = absl::GetFlag(FLAGS_listen);
     MonitorService service;

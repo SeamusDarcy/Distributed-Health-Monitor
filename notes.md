@@ -187,6 +187,20 @@
 - Not locking while sending -> the core sends a copy of the report, otherwise sampling would have to wait for the send to finish 
 - std::function -> variable that holds a function, the fake transport uses it to run something in the middle of a send 
 
+## Config
+- Config -> JSON file the collector reads when it starts, for now it lists the agents that are allowed to report 
+- JSON -> text format for data, like {"agents": ["pi", "laptop"]}, made of objects in {}, lists in [] and strings in "" 
+- nlohmann/json -> library that reads JSON, one header file and no other setup 
+- FetchContent -> CMake downloads a library while configuring, used only because the system package isn't installed 
+- Validation -> checking the whole file before using any of it, so a bad file stops the collector instead of half working 
+- Unknown field -> a name in the file that the collector doesn't use, rejected so a misspelled field can't be ignored silently 
+- Discarded -> what nlohmann gives back for text that isn't JSON, used instead of an exception 
+- std::string_view -> read-only look at some text without copying it 
+- std::ranges::all_of -> checks that every item in a list passes a test 
+- [](...) { } -> lambda, a small function written where it's used 
+- std::set -> list that keeps one of each value, here used to spot an agent listed twice 
+- Structured binding -> const auto& [key, value] splits a pair into two names 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 

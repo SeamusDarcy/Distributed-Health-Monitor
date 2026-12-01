@@ -8,6 +8,15 @@ find_package(gRPC CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 
+# the system package is preferred, and a pinned copy is downloaded only when it's missing
+find_package(nlohmann_json 3.2.0 CONFIG QUIET)
+if(NOT nlohmann_json_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(nlohmann_json
+            URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+    FetchContent_MakeAvailable(nlohmann_json)
+endif()
+
 add_library(dhm-proto proto/monitor.proto)
 target_link_libraries(dhm-proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
 
@@ -31,8 +40,13 @@ add_executable(dhm-agent src/agent/main.cpp)
 target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
         absl::flags absl::flags_parse)
 
+add_library(dhm-collector-lib src/collector/config.cpp)
+target_link_libraries(dhm-collector-lib
+        PUBLIC absl::status absl::statusor
+        PRIVATE nlohmann_json::nlohmann_json absl::strings)
+
 add_executable(dhm-collector src/collector/main.cpp)
-target_link_libraries(dhm-collector PRIVATE dhm-proto
+target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib
         absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize absl::strings)
 
 enable_testing()
@@ -59,9 +73,21 @@ target_include_directories(agent_core_test PRIVATE src)
 target_link_libraries(agent_core_test PRIVATE dhm-agent-lib GTest::gtest_main)
 gtest_discover_tests(agent_core_test PROPERTIES TIMEOUT 10)
 
+add_executable(config_test tests/config_test.cpp)
+target_include_directories(config_test PRIVATE src)
+target_link_libraries(config_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(config_test)
+
 add_executable(agent_binary_test tests/agent_binary_test.cpp)
 target_compile_definitions(agent_binary_test PRIVATE AGENT_PATH="$<TARGET_FILE:dhm-agent>")
 target_link_libraries(agent_binary_test PRIVATE GTest::gtest_main)
 add_dependencies(agent_binary_test dhm-agent)
 # without the check the agent would run forever, so the test needs a time limit
 gtest_discover_tests(agent_binary_test PROPERTIES TIMEOUT 10)
+
+add_executable(collector_binary_test tests/collector_binary_test.cpp)
+target_compile_definitions(collector_binary_test PRIVATE COLLECTOR_PATH="$<TARGET_FILE:dhm-collector>")
+target_link_libraries(collector_binary_test PRIVATE GTest::gmock GTest::gtest_main)
+add_dependencies(collector_binary_test dhm-collector)
+# a collector that did start would run forever, so the test needs a time limit
+gtest_discover_tests(collector_binary_test PROPERTIES TIMEOUT 10)
