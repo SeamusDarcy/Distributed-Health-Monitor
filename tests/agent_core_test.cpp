@@ -103,3 +103,13 @@ TEST_F(AgentCoreTest, KeepsThirtyUnsentReportsAndSendsOldestFirst) {
 TEST_F(AgentCoreTest, DropsTheOldestReportWhenFull) {
     EXPECT_EQ(SeqsSentAfterOutage(30), Range(2, 31));
 }
+
+TEST_F(AgentCoreTest, KeepsAReportUntilItIsAcknowledged) {
+    transport.up = false;
+    SentAfterTickAt(0);
+    transport.up = true;
+    EXPECT_EQ(SentAfterTickAt(10), 2);
+    // acknowledged reports are gone, so only the new one is sent
+    EXPECT_EQ(SentAfterTickAt(20), 3);
+    EXPECT_EQ(transport.sent.back().seq(), 3);
+}

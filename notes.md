@@ -159,6 +159,7 @@
 ## Report buffer
 - Buffer -> holds reports the collector hasn't received yet, so a short outage leaves no gap in the data 
 - Buffer limit -> at most 30 reports, when full the oldest is dropped so a long outage can't keep using more memory 
+- Acknowledged -> the collector replied that it got the report, only then is it taken out of the buffer, if the reply gets lost it's sent again 
 - std::deque -> list that's quick to add to and remove from at both ends, here new reports go in the back and the oldest leave from the front 
 - push_back, front and pop_front -> add to the end, look at the first item and remove the first item 
 - static constexpr -> a fixed value that belongs to the class and is known while building 
