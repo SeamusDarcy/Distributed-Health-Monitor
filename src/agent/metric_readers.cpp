@@ -18,6 +18,35 @@ absl::StatusOr<std::string> ReadFile(const std::filesystem::path& root,
     return contents.str();
 }
 
+absl::StatusOr<double> ReadMemoryUsedPercent(const std::filesystem::path& root) {
+    const auto contents = ReadFile(root, "proc/meminfo");
+    if (!contents.ok()) {
+        return contents.status();
+    }
+
+    // each line looks like "MemTotal:  16019100 kB"
+    std::istringstream lines(*contents);
+    std::optional<double> total, available;
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::istringstream fields(line);
+        std::string key;
+        double kilobytes;
+        if (!(fields >> key >> kilobytes)) {
+            continue;
+        }
+        if (key == "MemTotal:") {
+            total = kilobytes;
+        } else if (key == "MemAvailable:") {
+            available = kilobytes;
+        }
+    }
+    if (!total || !available || *total <= 0) {
+        return absl::InvalidArgumentError("unexpected format in proc/meminfo");
+    }
+    return 100.0 * (*total - *available) / *total;
+}
+
 absl::StatusOr<std::optional<double>> CpuReader::Read() {
     const auto contents = ReadFile(root_, "proc/stat");
     if (!contents.ok()) {

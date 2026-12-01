@@ -30,6 +30,25 @@ TEST(MetricReaders, MissingFileIsNotFound) {
     EXPECT_EQ(contents.status().code(), absl::StatusCode::kNotFound);
 }
 
+TEST(MemoryReader, IsTotalMinusAvailableOverTotal) {
+    const auto root = WriteFixture("proc/meminfo",
+                                   "MemTotal:       1000 kB\n"
+                                   "MemFree:         100 kB\n"
+                                   "MemAvailable:    250 kB\n");
+
+    const auto percent = ReadMemoryUsedPercent(root);
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_DOUBLE_EQ(*percent, 75.0);
+}
+
+TEST(MemoryReader, MissingAvailableIsAnError) {
+    const auto root = WriteFixture("proc/meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\n");
+
+    EXPECT_EQ(ReadMemoryUsedPercent(root).status().code(),
+              absl::StatusCode::kInvalidArgument);
+}
+
 TEST(CpuReader, FirstSampleHasNoValue) {
     CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
 

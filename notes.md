@@ -88,3 +88,11 @@
 - std::exchange -> puts in a new value and gives back the old one 
 - std::clamp -> keeps a number between a lowest and highest value 
 - InvalidArgument -> error code for data that isn't what we expected 
+
+## Memory reader
+- /proc/meminfo -> file listing how much memory the machine has and how it's being used 
+- MemTotal -> all the memory the machine has 
+- MemAvailable -> memory programs could still get, including cache Linux can free up, so we use it instead of MemFree 
+- MemFree -> memory not used for anything at all, it looks low even when there's plenty available 
+- std::getline -> reads text one line at a time 
+- continue -> skips to the next time round the loop, here for lines that don't fit 
