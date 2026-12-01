@@ -148,6 +148,51 @@ TEST_F(CollectorCoreTest, RejectedReportLeavesTheStatusUnchanged) {
     EXPECT_FALSE(Agent("laptop").has_last_seen_ms());
 }
 
+// a report for the pi with this sequence number and memory use
+dhm::HealthReport PiReport(std::uint64_t seq, double mem_used_percent) {
+    auto report = ValidReport();
+    report.set_seq(seq);
+    report.set_mem_used_percent(mem_used_percent);
+    return report;
+}
+
+TEST_F(CollectorCoreTest, DuplicateReportIsAcknowledgedButNotApplied) {
+    Report(PiReport(10, 10), 5);
+
+    EXPECT_TRUE(Report(PiReport(10, 99), 15).ok());
+
+    EXPECT_DOUBLE_EQ(Agent("pi").latest_report().mem_used_percent(), 10);
+    EXPECT_EQ(Agent("pi").last_seen_ms(), 1005000);
+}
+
+TEST_F(CollectorCoreTest, LateReportIsAcknowledgedButNotApplied) {
+    Report(PiReport(10, 10), 5);
+
+    EXPECT_TRUE(Report(PiReport(9, 99), 15).ok());
+
+    EXPECT_EQ(Agent("pi").latest_report().seq(), 10);
+    EXPECT_EQ(Agent("pi").last_seen_ms(), 1005000);
+}
+
+TEST_F(CollectorCoreTest, DropOfThirtyOrMoreIsARestart) {
+    Report(PiReport(100, 10), 5);
+
+    EXPECT_TRUE(Report(PiReport(71, 20), 15).ok());
+    EXPECT_EQ(Agent("pi").latest_report().seq(), 100);
+    EXPECT_TRUE(Report(PiReport(70, 30), 25).ok());
+    EXPECT_EQ(Agent("pi").latest_report().seq(), 70);
+    EXPECT_EQ(Agent("pi").last_seen_ms(), 1025000);
+}
+
+TEST_F(CollectorCoreTest, AgentStartingAgainAtOneIsAcceptedAtOnce) {
+    Report(PiReport(5, 10), 5);
+
+    EXPECT_TRUE(Report(PiReport(1, 20), 15).ok());
+
+    EXPECT_EQ(Agent("pi").latest_report().seq(), 1);
+    EXPECT_EQ(Agent("pi").last_seen_ms(), 1015000);
+}
+
 // can't prove the lock is right without a thread checker, but a missing one would likely crash
 TEST_F(CollectorCoreTest, ManyThreadsCanReportAndReadAtOnce) {
     std::vector<std::jthread> threads;

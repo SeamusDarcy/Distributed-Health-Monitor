@@ -6,6 +6,14 @@ namespace {
 
 constexpr std::int64_t kMinIntervalMs = 1000;
 constexpr std::int64_t kMaxIntervalMs = 300000;
+// the agent buffers 30 reports and sends them in order, so a real late report is under 30 behind
+constexpr std::uint64_t kRestartDrop = 30;
+
+// an agent starts again at 1, so that's a restart too; anything else at or below the latest
+// number, but less than a restart's drop below it, is a late or duplicate report
+bool IsLateOrDuplicate(std::uint64_t seq, std::uint64_t latest) {
+    return seq != 1 && seq <= latest && latest - seq < kRestartDrop;
+}
 
 absl::Status CheckPercent(const char* field, double value) {
     // written so that NaN fails too
@@ -53,6 +61,10 @@ absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time
     }
     const std::lock_guard lock(mutex_);
     Agent& agent = agents_.at(report.agent_name());
+    // acknowledged, so the agent stops resending it, but not applied
+    if (agent.latest && IsLateOrDuplicate(report.seq(), agent.latest->seq())) {
+        return absl::OkStatus();
+    }
     agent.latest = report;
     agent.received = received;
     return absl::OkStatus();

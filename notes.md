@@ -226,6 +226,14 @@
 - Dangling reference -> a reference to something already destroyed, looping over part of a temporary does this, so the temporary goes in a variable first 
 - Brace trap -> Config{{"a", "b"}} reads two strings as the start and end of a list, so the list is spelled out 
 
+## Late and restarted reports
+- Late report -> a report with a lower sequence number than the latest, it was made earlier so it can't replace newer data 
+- Duplicate report -> the same sequence number again, sent twice when the agent never saw the first reply 
+- Acknowledged but not applied -> the collector replies OK so the agent stops resending it, but doesn't store it 
+- Restart -> an agent that was stopped and started begins again at sequence number 1 
+- Restart drop -> a fall of 30 or more below the latest number counts as a restart, because a buffered report is never that far behind 
+- Starting at 1 -> also counts as a restart, otherwise an agent restarted at report 5 would be ignored until it passed 5 again 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
