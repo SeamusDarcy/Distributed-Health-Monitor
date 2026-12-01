@@ -31,7 +31,15 @@ int main(int argc, char** argv) {
     }
 
     const std::string address = absl::GetFlag(FLAGS_collector);
-    GrpcTransport transport(grpc::CreateChannel(address, grpc::InsecureChannelCredentials()));
+    // gRPC waits between reconnects, up to 2 minutes by default, and fails sends until then,
+    // so keep that wait no longer than the interval like our own retries
+    grpc::ChannelArguments channel_args;
+    channel_args.SetInt(GRPC_ARG_INITIAL_RECONNECT_BACKOFF_MS, 1000);
+    channel_args.SetInt(GRPC_ARG_MIN_RECONNECT_BACKOFF_MS, 1000);
+    channel_args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS,
+                        static_cast<int>(absl::ToInt64Milliseconds(interval)));
+    GrpcTransport transport(
+        grpc::CreateCustomChannel(address, grpc::InsecureChannelCredentials(), channel_args));
     AgentCore agent(ReportBuilder(name, interval, "/", absl::GetFlag(FLAGS_disk_path)),
                     interval, transport);
 

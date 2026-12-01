@@ -170,6 +170,8 @@
 - Backoff -> after a failed send the agent waits before trying again, 1s at first and doubling each time, so a down collector isn't hammered 
 - Cap -> the longest the wait grows to, here the interval, as waiting longer would only let the buffer fill up 
 - Jitter -> a random change to each wait, here up to 20% either way, so agents don't all retry at the same moment 
+- Reconnect backoff -> gRPC's own wait before reconnecting after the collector goes away, it grows up to 2 minutes by default and sends fail straight away until it ends, so we cap it at the interval 
+- Channel arguments -> settings given when the channel is made, like the reconnect waits 
 - absl::BitGen and absl::Uniform -> random number generator, and a random number between two values 
 - std::min -> gives the smaller of two values 
 - namespace with no name -> keeps a function private to its file 
@@ -199,3 +201,4 @@
 - Sender thread -> the core's Tick was split into SampleTick and SendTick, because a send can block for 2s or longer when emptying the buffer 
 - Dropped while sending -> a report is only removed if it's still at the front, as a full buffer may have dropped it during the send, and removing anyway would lose the next one 
 - Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 
+- Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
