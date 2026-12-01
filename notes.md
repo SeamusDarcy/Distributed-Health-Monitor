@@ -141,7 +141,7 @@
 
 ## Agent core
 - Agent core -> the part of the agent that decides when to make and send reports, main just keeps calling it 
-- Tick -> a call that gives the core the current time, it only does something if a report is due, main ticks every 100ms 
+- Tick -> a call that gives the core the current time, it only does something if there's work due, there's one for sampling and one for sending, each called every 100ms 
 - Transport -> the thing that sends a report, the core only knows it has a Send function 
 - Interface -> class that only says which functions exist, other classes fill them in 
 - virtual and = 0 -> a function with no code here, a class built on this one has to write it 
@@ -175,6 +175,16 @@
 - namespace with no name -> keeps a function private to its file 
 - std::set -> list that keeps only one of each value, used in a test to count how many different waits there were 
 
+## Sender thread
+- Thread -> a second line of work running at the same time in one program, here sending has its own so a slow send doesn't delay sampling 
+- std::jthread -> thread that asks itself to stop and waits to finish when it's destroyed 
+- Stop token -> lets a thread check whether it's been asked to stop 
+- Lambda -> a function written inline, [&] lets it use the variables around it and [this] the object's own 
+- std::mutex -> lock that only one thread can hold at a time, here it guards the buffer as both threads use it 
+- std::lock_guard -> takes the lock and gives it back automatically at the end of the block 
+- Not locking while sending -> the core sends a copy of the report, otherwise sampling would have to wait for the send to finish 
+- std::function -> variable that holds a function, the fake transport uses it to run something in the middle of a send 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
@@ -186,3 +196,6 @@
 - Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet 
 - SendReport -> moved into GrpcTransport, so the core can use a fake one in tests 
 - Report fixtures -> moved into fixtures.h, the agent core tests need them too 
+- Sender thread -> the core's Tick was split into SampleTick and SendTick, because a send can block for 2s or longer when emptying the buffer 
+- Dropped while sending -> a report is only removed if it's still at the front, as a full buffer may have dropped it during the send, and removing anyway would lose the next one 
+- Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 

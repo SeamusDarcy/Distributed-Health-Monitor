@@ -36,8 +36,16 @@ int main(int argc, char** argv) {
                     interval, transport);
 
     std::cout << "sending reports to " << address << std::endl;
+    const auto tick_pause = std::chrono::milliseconds(100);
+    // sending has its own thread, so a slow send never delays the next sample
+    const std::jthread sender([&](const std::stop_token& stop) {
+        while (!stop.stop_requested()) {
+            agent.SendTick(absl::Now());
+            std::this_thread::sleep_for(tick_pause);
+        }
+    });
     while (true) {
-        agent.Tick(absl::Now());
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        agent.SampleTick(absl::Now());
+        std::this_thread::sleep_for(tick_pause);
     }
 }

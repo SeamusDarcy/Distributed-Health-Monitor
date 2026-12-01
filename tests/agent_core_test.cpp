@@ -1,5 +1,7 @@
+#include <functional>
 #include <numeric>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -13,9 +15,13 @@ public:
     std::vector<dhm::HealthReport> sent;
     bool up = true;
     int attempts = 0;
+    std::function<void()> during_next_send;
 
     absl::Status Send(const dhm::HealthReport& report) override {
         ++attempts;
+        if (const auto action = std::exchange(during_next_send, nullptr)) {
+            action();
+        }
         if (!up) {
             return absl::UnavailableError("collector is down");
         }
@@ -33,7 +39,10 @@ protected:
 
     // ticks at this many seconds after the start, and returns how many reports have been sent
     std::size_t SentAfterTickAt(double seconds) {
-        agent.Tick(start + absl::Seconds(seconds));
+        agent.SampleTick(start + absl::Seconds(seconds));
+        agent.SendTick(start + absl::Seconds(seconds));
+        // ticks come every 100ms, so another follows straight after a failed send
+        agent.SendTick(start + absl::Seconds(seconds));
         return transport.sent.size();
     }
 
@@ -59,7 +68,10 @@ protected:
         SentAfterTickAt(missed * 10);
         // the last retry wait can run up to 2s past the interval
         SentAfterTickAt(missed * 10 + 2);
+        return SentSeqs();
+    }
 
+    std::vector<std::uint64_t> SentSeqs() const {
         std::vector<std::uint64_t> seqs;
         for (const auto& report : transport.sent) {
             seqs.push_back(report.seq());
@@ -140,6 +152,17 @@ TEST_F(AgentCoreTest, RetryDelayDoublesFromOneSecondUpToTheInterval) {
     }
 }
 
+TEST_F(AgentCoreTest, RetryDelayStartsWhenTheSendHasFailed) {
+    transport.up = false;
+    agent.SampleTick(start);
+    agent.SendTick(start);
+    // the send took 2s to fail, so this is the first tick after it
+    agent.SendTick(start + absl::Seconds(2));
+
+    EXPECT_EQ(transport.attempts, 1);
+    ExpectRetry(2, 1);
+}
+
 TEST_F(AgentCoreTest, SuccessResetsTheRetryDelay) {
     transport.up = false;
     SentAfterTickAt(0);
@@ -166,4 +189,30 @@ TEST_F(AgentCoreTest, RetryDelaysAreJittered) {
     }
     // without jitter there would only be the waits 0, 1s, 2s, 4s, 8s and 10s
     EXPECT_GT(waits.size(), 6);
+}
+
+TEST_F(AgentCoreTest, KeepsSamplingWhileASendIsStuck) {
+    // calling SampleTick here would hang if the lock was held while sending
+    transport.during_next_send = [this] {
+        for (const int seconds : {10, 20, 30}) {
+            agent.SampleTick(start + absl::Seconds(seconds));
+        }
+    };
+
+    SentAfterTickAt(0);
+
+    EXPECT_EQ(SentSeqs(), Range(1, 4));
+}
+
+TEST_F(AgentCoreTest, ReportDroppedWhileSendingDoesNotTakeAnotherWithIt) {
+    // 30 new reports fill the buffer, which drops report 1 while it's being sent
+    transport.during_next_send = [this] {
+        for (int i = 1; i <= 30; ++i) {
+            agent.SampleTick(start + absl::Seconds(i * 10));
+        }
+    };
+
+    SentAfterTickAt(0);
+
+    EXPECT_EQ(SentSeqs(), Range(1, 31));
 }

@@ -57,7 +57,7 @@ gtest_discover_tests(report_builder_test)
 add_executable(agent_core_test tests/agent_core_test.cpp)
 target_include_directories(agent_core_test PRIVATE src)
 target_link_libraries(agent_core_test PRIVATE dhm-agent-lib GTest::gtest_main)
-gtest_discover_tests(agent_core_test)
+gtest_discover_tests(agent_core_test PROPERTIES TIMEOUT 10)
 
 add_executable(agent_binary_test tests/agent_binary_test.cpp)
 target_compile_definitions(agent_binary_test PRIVATE AGENT_PATH="$<TARGET_FILE:dhm-agent>")
