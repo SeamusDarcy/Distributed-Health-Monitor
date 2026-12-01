@@ -27,10 +27,12 @@ public:
 // a collector listening on a free port, and a transport connected to it
 class SmokeTest : public testing::Test {
 protected:
-    CollectorCore core{Config{{"test-agent"}}};
+    // spelled out, as two bare strings in braces would be read as the start and end of a list
+    CollectorCore core{Config{std::vector<std::string>{"test-agent", "silent-agent"}}};
     MonitorService service{core};
     std::unique_ptr<grpc::Server> server;
     std::unique_ptr<GrpcTransport> transport;
+    std::unique_ptr<dhm::Monitor::Stub> stub;
 
     void SetUp() override {
         int port = 0;
@@ -40,8 +42,10 @@ protected:
         builder.RegisterService(&service);
         server = builder.BuildAndStart();
         ASSERT_TRUE(server);
-        transport = std::make_unique<GrpcTransport>(grpc::CreateChannel(
-            absl::StrCat("localhost:", port), grpc::InsecureChannelCredentials()));
+        const auto channel = grpc::CreateChannel(absl::StrCat("localhost:", port),
+                                                 grpc::InsecureChannelCredentials());
+        transport = std::make_unique<GrpcTransport>(channel);
+        stub = dhm::Monitor::NewStub(channel);
     }
 
     static dhm::HealthReport ValidReport() {
@@ -73,4 +77,19 @@ TEST_F(SmokeTest, BadReportIsRejectedAndTheCollectorKeepsRunning) {
     EXPECT_EQ(rejected.code(), absl::StatusCode::kInvalidArgument);
     EXPECT_THAT(rejected.message(), testing::HasSubstr("lapotp"));
     EXPECT_TRUE(transport->Send(ValidReport()).ok());
+}
+
+TEST_F(SmokeTest, StatusListsEveryConfiguredAgentIncludingSilentOnes) {
+    ASSERT_TRUE(transport->Send(ValidReport()).ok());
+
+    grpc::ClientContext context;
+    dhm::ClusterStatus status;
+    ASSERT_TRUE(stub->GetStatus(&context, dhm::StatusRequest(), &status).ok());
+
+    ASSERT_EQ(status.agents_size(), 2);
+    EXPECT_EQ(status.agents(0).name(), "silent-agent");
+    EXPECT_FALSE(status.agents(0).has_last_seen_ms());
+    EXPECT_EQ(status.agents(1).name(), "test-agent");
+    EXPECT_TRUE(status.agents(1).has_last_seen_ms());
+    EXPECT_EQ(status.agents(1).latest_report().seq(), 7);
 }

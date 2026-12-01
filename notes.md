@@ -234,6 +234,12 @@
 - Restart drop -> a fall of 30 or more below the latest number counts as a restart, because a buffered report is never that far behind 
 - Starting at 1 -> also counts as a restart, otherwise an agent restarted at report 5 would be ignored until it passed 5 again 
 
+## Status RPC
+- GetStatus RPC -> the call that asks the collector for the state of everything, the service just hands back the core's status 
+- Silent agent -> one in the config that hasn't reported yet, it's listed with no last seen time and no report 
+- has_ functions -> generated for optional fields, say whether a value was ever set 
+- Message copy (*status = ...) -> fills the reply by copying a whole message into it 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 

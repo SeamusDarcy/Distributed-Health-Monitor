@@ -106,6 +106,17 @@ TEST_F(CollectorCoreTest, IntervalMustBeOneSecondToFiveMinutes) {
     }
 }
 
+TEST_F(CollectorCoreTest, AgentNeverHeardFromIsListedWithNothingToShow) {
+    const auto status = core.GetStatus();
+
+    ASSERT_EQ(status.agents_size(), 2);
+    for (const auto& agent : status.agents()) {
+        EXPECT_FALSE(agent.has_last_seen_ms()) << agent.name();
+        EXPECT_FALSE(agent.has_latest_report()) << agent.name();
+        EXPECT_EQ(agent.state(), dhm::AGENT_STATE_UNKNOWN) << agent.name();
+    }
+}
+
 TEST_F(CollectorCoreTest, KeepsTheLatestReportAndWhenItArrived) {
     auto first = ValidReport();
     first.set_mem_used_percent(10);

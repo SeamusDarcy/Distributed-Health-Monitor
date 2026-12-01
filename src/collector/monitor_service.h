@@ -40,5 +40,11 @@ private:
         return grpc::Status::OK;
     }
 
+    grpc::Status GetStatus(grpc::ServerContext*, const dhm::StatusRequest*,
+                           dhm::ClusterStatus* status) override {
+        *status = core_.GetStatus();
+        return grpc::Status::OK;
+    }
+
     CollectorCore& core_;
 };
