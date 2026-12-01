@@ -22,6 +22,9 @@ absl::StatusOr<double> DiskUsedPercent(const struct statvfs& disk);
 // path is any folder on the disk to measure
 absl::StatusOr<double> ReadDiskUsedPercent(const std::filesystem::path& path);
 
+// whole seconds since the machine started
+absl::StatusOr<std::int64_t> ReadUptimeSeconds(const std::filesystem::path& root);
+
 class CpuReader {
 public:
     explicit CpuReader(std::filesystem::path root) : root_(std::move(root)) {}

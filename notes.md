@@ -107,3 +107,8 @@
 - c_str() -> gives the plain C style string that older functions expect 
 - errno -> number saying why the last system call failed 
 - absl::ErrnoToStatus -> turns errno into an absl::Status, a missing path becomes NotFound 
+
+## Uptime reader
+- Uptime -> how long the machine has been running since it last started 
+- /proc/uptime -> file with two numbers in seconds, the uptime and then the idle time of all cores added up 
+- Truncating -> turning a decimal into a whole number drops the part after the point, it doesn't round 

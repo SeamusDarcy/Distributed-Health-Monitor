@@ -80,6 +80,19 @@ TEST(DiskReader, MissingPathIsNotFound) {
               absl::StatusCode::kNotFound);
 }
 
+TEST(UptimeReader, IsTheFirstNumberInWholeSeconds) {
+    const auto uptime = ReadUptimeSeconds(WriteFixture("proc/uptime", "3600.95 9000.00\n"));
+
+    ASSERT_TRUE(uptime.ok()) << uptime.status();
+    EXPECT_EQ(*uptime, 3600);
+}
+
+TEST(UptimeReader, UnexpectedFormatIsAnError) {
+    const auto uptime = ReadUptimeSeconds(WriteFixture("proc/uptime", "\n"));
+
+    EXPECT_EQ(uptime.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
 TEST(CpuReader, FirstSampleHasNoValue) {
     CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
 

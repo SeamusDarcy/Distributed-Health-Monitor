@@ -66,6 +66,21 @@ absl::StatusOr<double> ReadDiskUsedPercent(const std::filesystem::path& path) {
     return DiskUsedPercent(disk);
 }
 
+absl::StatusOr<std::int64_t> ReadUptimeSeconds(const std::filesystem::path& root) {
+    const auto contents = ReadFile(root, "proc/uptime");
+    if (!contents.ok()) {
+        return contents.status();
+    }
+
+    // the first number is the uptime, like "12.50 40.00"
+    std::istringstream fields(*contents);
+    double seconds;
+    if (!(fields >> seconds)) {
+        return absl::InvalidArgumentError("unexpected format in proc/uptime");
+    }
+    return static_cast<std::int64_t>(seconds);
+}
+
 absl::StatusOr<std::optional<double>> CpuReader::Read() {
     const auto contents = ReadFile(root_, "proc/stat");
     if (!contents.ok()) {
