@@ -1,0 +1,60 @@
+#include "status_table.h"
+
+#include <algorithm>
+#include <vector>
+
+#include <absl/strings/str_cat.h>
+#include <absl/strings/str_format.h>
+#include <absl/strings/strip.h>
+
+namespace {
+
+std::string LastSeen(const dhm::AgentStatus& agent, absl::Time now) {
+    if (!agent.has_last_seen_ms()) {
+        return "never";
+    }
+    const absl::Duration age =
+        std::max(absl::ZeroDuration(), now - absl::FromUnixMillis(agent.last_seen_ms()));
+    if (age < absl::Seconds(1)) {
+        return "just now";
+    }
+    return absl::StrCat(absl::FormatDuration(absl::Trunc(age, absl::Seconds(1))), " ago");
+}
+
+std::string Value(bool present, double value, const char* unit) {
+    return present ? absl::StrFormat("%.1f%s", value, unit) : "-";
+}
+
+}  // namespace
+
+std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) {
+    std::vector<std::vector<std::string>> rows = {
+        {"NAME", "LAST SEEN", "CPU", "MEM", "DISK", "TEMP"}};
+    for (const auto& agent : status.agents()) {
+        const auto& report = agent.latest_report();
+        // a silent agent has no report, so its numbers show as -
+        const bool heard = agent.has_last_seen_ms();
+        rows.push_back({agent.name(), LastSeen(agent, now),
+                        Value(report.has_cpu_percent(), report.cpu_percent(), "%"),
+                        Value(heard, report.mem_used_percent(), "%"),
+                        Value(heard, report.disk_used_percent(), "%"),
+                        Value(report.has_temperature_c(), report.temperature_c(), "C")});
+    }
+
+    std::vector<size_t> widths(rows[0].size(), 0);
+    for (const auto& row : rows) {
+        for (size_t i = 0; i < row.size(); ++i) {
+            widths[i] = std::max(widths[i], row[i].size());
+        }
+    }
+    std::string table;
+    for (const auto& row : rows) {
+        std::string line;
+        for (size_t i = 0; i < row.size(); ++i) {
+            absl::StrAppendFormat(&line, "%-*s  ", widths[i], row[i]);
+        }
+        // the last column's padding would only leave spaces at the end of the line
+        table += absl::StrCat(absl::StripTrailingAsciiWhitespace(line), "\n");
+    }
+    return table;
+}

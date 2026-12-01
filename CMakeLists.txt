@@ -49,6 +49,12 @@ add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib
         absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize absl::strings)
 
+add_library(dhm-ctl-lib src/ctl/status_table.cpp)
+target_link_libraries(dhm-ctl-lib PUBLIC dhm-proto absl::time PRIVATE absl::str_format absl::strings)
+
+add_executable(dhmctl src/ctl/main.cpp)
+target_link_libraries(dhmctl PRIVATE dhm-ctl-lib absl::flags absl::flags_parse)
+
 enable_testing()
 include(GoogleTest)
 
@@ -96,3 +102,8 @@ target_link_libraries(collector_binary_test PRIVATE GTest::gmock GTest::gtest_ma
 add_dependencies(collector_binary_test dhm-collector)
 # a collector that did start would run forever, so the test needs a time limit
 gtest_discover_tests(collector_binary_test PROPERTIES TIMEOUT 10)
+
+add_executable(status_table_test tests/status_table_test.cpp)
+target_include_directories(status_table_test PRIVATE src)
+target_link_libraries(status_table_test PRIVATE dhm-ctl-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(status_table_test)

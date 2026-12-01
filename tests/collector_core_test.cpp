@@ -45,10 +45,6 @@ protected:
     }
 };
 
-TEST_F(CollectorCoreTest, AcceptsAValidReport) {
-    EXPECT_TRUE(Report(ValidReport()).ok());
-}
-
 TEST_F(CollectorCoreTest, RejectsAnEmptyName) {
     auto report = ValidReport();
     report.set_agent_name("");

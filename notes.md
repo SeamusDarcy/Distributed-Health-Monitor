@@ -240,6 +240,13 @@
 - has_ functions -> generated for optional fields, say whether a value was ever set 
 - Message copy (*status = ...) -> fills the reply by copying a whole message into it 
 
+## dhmctl
+- dhmctl -> a small command-line program that asks the collector for its status and prints it, run as dhmctl status 
+- Status table -> one row per agent with name, last seen, CPU, memory, disk and temperature, a - means there is no value 
+- Last seen -> how long ago the collector got the agent's last report, worked out from the time passed in so tests can pick it 
+- Deadline -> how long dhmctl waits for the collector before giving up, so a down collector gives an error instead of a hang 
+- Exit code -> 0 means it worked and 1 means it didn't, so scripts can tell 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
