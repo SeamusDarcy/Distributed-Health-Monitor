@@ -5,10 +5,18 @@
 
 #include "agent/metric_readers.h"
 
+// writes a fixture file under a fresh root for this test and returns the root
+std::filesystem::path WriteFixture(const std::string& file, const std::string& contents) {
+    const std::filesystem::path root =
+        std::filesystem::path(testing::TempDir()) /
+        testing::UnitTest::GetInstance()->current_test_info()->name();
+    std::filesystem::create_directories((root / file).parent_path());
+    std::ofstream(root / file) << contents;
+    return root;
+}
+
 TEST(MetricReaders, ReadsAFileUnderTheRoot) {
-    const std::filesystem::path root = std::filesystem::path(testing::TempDir()) / "reads_root";
-    std::filesystem::create_directories(root / "proc");
-    std::ofstream(root / "proc/uptime") << "12.5 40.0\n";
+    const auto root = WriteFixture("proc/uptime", "12.5 40.0\n");
 
     const auto contents = ReadFile(root, "proc/uptime");
 
@@ -20,4 +28,53 @@ TEST(MetricReaders, MissingFileIsNotFound) {
     const auto contents = ReadFile(testing::TempDir(), "no/such/file");
 
     EXPECT_EQ(contents.status().code(), absl::StatusCode::kNotFound);
+}
+
+TEST(CpuReader, FirstSampleHasNoValue) {
+    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
+
+    const auto percent = reader.Read();
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_FALSE(percent->has_value());
+}
+
+TEST(CpuReader, IsBusyOverTotalOfTheChange) {
+    CpuReader reader(WriteFixture("proc/stat", "cpu 100 10 100 800 50 5 5 0 40 0\n"));
+    ASSERT_TRUE(reader.Read().ok());
+    // busy rises by 60, 10 in each busy counter; idle and iowait by 70 and 70; guest is ignored
+    WriteFixture("proc/stat", "cpu 110 20 110 870 120 15 15 10 90 0\n");
+
+    const auto percent = reader.Read();
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_DOUBLE_EQ(percent->value(), 30.0);
+}
+
+TEST(CpuReader, UnchangedCountersHaveNoValue) {
+    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
+    ASSERT_TRUE(reader.Read().ok());
+
+    const auto percent = reader.Read();
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_FALSE(percent->has_value());
+}
+
+TEST(CpuReader, StaysInRangeWhenIowaitGoesBackwards) {
+    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 0 800 100 0 0 0\n"));
+    ASSERT_TRUE(reader.Read().ok());
+    // busy rises by 100 but total only by 50
+    WriteFixture("proc/stat", "cpu 200 0 0 800 50 0 0 0\n");
+
+    const auto percent = reader.Read();
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_DOUBLE_EQ(percent->value(), 100.0);
+}
+
+TEST(CpuReader, UnexpectedFormatIsAnError) {
+    CpuReader reader(WriteFixture("proc/stat", "cpu 100 0\n"));
+
+    EXPECT_EQ(reader.Read().status().code(), absl::StatusCode::kInvalidArgument);
 }

@@ -69,3 +69,22 @@
 - std::ostringstream -> builds up a string in memory, used to read the whole file into one string 
 - absl::StatusOr -> holds either a value or the error saying why there isn't one, use * to get the value 
 - NotFound -> error code for something that isn't there, like a missing file 
+
+## CPU reader
+- /proc/stat -> file with counters of how long the CPU has spent on each kind of work since the machine started 
+- Busy and idle -> idle is time doing nothing, including iowait which is waiting on the disk, busy is the rest 
+- Sample -> one reading of the counters, CPU % is the change in busy ÷ the change in total between two samples 
+- Guest time -> time spent running virtual machines, already counted in user so we skip it 
+- class -> groups data with the functions that use it, here the reader has to remember the last sample 
+- public and private -> public can be used from outside the class, private only from inside it 
+- struct -> like a class but everything is public by default, used to group a few values together 
+- Constructor -> function that runs when an object is made, here it saves the root path 
+- explicit -> stops C++ turning a path into a CpuReader by accident 
+- name_ -> the _ at the end shows it's a variable that belongs to the class 
+- std::move -> hands a value over instead of copying it 
+- std::optional -> holds a value or nothing, std::nullopt means nothing 
+- std::int64_t -> whole number that is always 64 bits, big enough for the counters 
+- std::istringstream -> reads values out of a string one at a time with >> 
+- std::exchange -> puts in a new value and gives back the old one 
+- std::clamp -> keeps a number between a lowest and highest value 
+- InvalidArgument -> error code for data that isn't what we expected 
