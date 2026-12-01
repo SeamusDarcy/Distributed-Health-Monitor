@@ -49,6 +49,37 @@ TEST(MemoryReader, MissingAvailableIsAnError) {
               absl::StatusCode::kInvalidArgument);
 }
 
+TEST(DiskReader, LeavesOutBlocksReservedForRoot) {
+    struct statvfs disk{};
+    disk.f_blocks = 1000;
+    disk.f_bfree = 400;
+    disk.f_bavail = 200;  // the other 200 free blocks are reserved
+
+    const auto percent = DiskUsedPercent(disk);
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_DOUBLE_EQ(*percent, 75.0);
+}
+
+TEST(DiskReader, NoUsableSpaceIsAnError) {
+    const struct statvfs disk{};
+
+    EXPECT_EQ(DiskUsedPercent(disk).status().code(), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(DiskReader, ReadsTheDiskHoldingThePath) {
+    const auto percent = ReadDiskUsedPercent(testing::TempDir());
+
+    ASSERT_TRUE(percent.ok()) << percent.status();
+    EXPECT_GE(*percent, 0.0);
+    EXPECT_LE(*percent, 100.0);
+}
+
+TEST(DiskReader, MissingPathIsNotFound) {
+    EXPECT_EQ(ReadDiskUsedPercent("/no/such/path").status().code(),
+              absl::StatusCode::kNotFound);
+}
+
 TEST(CpuReader, FirstSampleHasNoValue) {
     CpuReader reader(WriteFixture("proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n"));
 

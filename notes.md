@@ -96,3 +96,14 @@
 - MemFree -> memory not used for anything at all, it looks low even when there's plenty available 
 - std::getline -> reads text one line at a time 
 - continue -> skips to the next time round the loop, here for lines that don't fit 
+
+## Disk reader
+- statvfs -> Linux function that gives the size and free space of the disk holding a path 
+- System call -> asking the operating system for something, so there's no file to fake, the sum is a separate function we can test 
+- Block -> fixed size chunk of a disk, statvfs counts space in blocks 
+- Reserved blocks -> free space only root can use, left out so our number matches df 
+- df -> command that shows how full each disk is 
+- struct statvfs -> struct that statvfs fills in, {} sets everything in it to 0 
+- c_str() -> gives the plain C style string that older functions expect 
+- errno -> number saying why the last system call failed 
+- absl::ErrnoToStatus -> turns errno into an absl::Status, a missing path becomes NotFound 

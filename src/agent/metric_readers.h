@@ -6,6 +6,8 @@
 #include <string>
 #include <utility>
 
+#include <sys/statvfs.h>
+
 #include <absl/status/statusor.h>
 
 // root is "/" on a real machine; file is relative to it, like "proc/uptime"
@@ -13,6 +15,12 @@ absl::StatusOr<std::string> ReadFile(const std::filesystem::path& root,
                                      const std::filesystem::path& file);
 
 absl::StatusOr<double> ReadMemoryUsedPercent(const std::filesystem::path& root);
+
+// split from the call to statvfs so the sum can be tested with made-up numbers
+absl::StatusOr<double> DiskUsedPercent(const struct statvfs& disk);
+
+// path is any folder on the disk to measure
+absl::StatusOr<double> ReadDiskUsedPercent(const std::filesystem::path& path);
 
 class CpuReader {
 public:

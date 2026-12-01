@@ -1,6 +1,7 @@
 #include "metric_readers.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <fstream>
 #include <sstream>
 
@@ -45,6 +46,24 @@ absl::StatusOr<double> ReadMemoryUsedPercent(const std::filesystem::path& root) 
         return absl::InvalidArgumentError("unexpected format in proc/meminfo");
     }
     return 100.0 * (*total - *available) / *total;
+}
+
+absl::StatusOr<double> DiskUsedPercent(const struct statvfs& disk) {
+    // matches df: blocks reserved for root count as neither used nor free
+    const double used = disk.f_blocks - disk.f_bfree;
+    const double usable = used + disk.f_bavail;
+    if (usable <= 0) {
+        return absl::InvalidArgumentError("disk has no usable space");
+    }
+    return 100.0 * used / usable;
+}
+
+absl::StatusOr<double> ReadDiskUsedPercent(const std::filesystem::path& path) {
+    struct statvfs disk;
+    if (statvfs(path.c_str(), &disk) != 0) {
+        return absl::ErrnoToStatus(errno, absl::StrCat("statvfs failed on ", path.string()));
+    }
+    return DiskUsedPercent(disk);
 }
 
 absl::StatusOr<std::optional<double>> CpuReader::Read() {
