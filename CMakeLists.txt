@@ -21,7 +21,8 @@ protobuf_generate(TARGET dhm-proto LANGUAGE grpc
 
 target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
-add_library(dhm-agent-lib src/agent/metric_readers.cpp src/agent/report_builder.cpp)
+add_library(dhm-agent-lib src/agent/agent_core.cpp src/agent/metric_readers.cpp
+        src/agent/report_builder.cpp)
 target_link_libraries(dhm-agent-lib
         PUBLIC dhm-proto absl::status absl::statusor absl::time
         PRIVATE absl::strings)
@@ -52,6 +53,11 @@ add_executable(report_builder_test tests/report_builder_test.cpp)
 target_include_directories(report_builder_test PRIVATE src)
 target_link_libraries(report_builder_test PRIVATE dhm-agent-lib GTest::gtest_main)
 gtest_discover_tests(report_builder_test)
+
+add_executable(agent_core_test tests/agent_core_test.cpp)
+target_include_directories(agent_core_test PRIVATE src)
+target_link_libraries(agent_core_test PRIVATE dhm-agent-lib GTest::gtest_main)
+gtest_discover_tests(agent_core_test)
 
 add_executable(agent_binary_test tests/agent_binary_test.cpp)
 target_compile_definitions(agent_binary_test PRIVATE AGENT_PATH="$<TARGET_FILE:dhm-agent>")

@@ -126,8 +126,6 @@
 - absl::Duration -> type for a length of time, flags can read it from text like 10s 
 - absl::Time -> type for a point in time, absl::Now() gives the current one 
 - while (true) -> loop that never ends, the agent runs until it's stopped, like with Ctrl+C 
-- steady_clock -> clock that only moves forward, even if the computer's time gets changed 
-- sleep_until -> pauses the program until a set time, so a slow send doesn't push every later report back 
 - ++seq -> adds 1 to seq and then uses the new value, so reports are numbered from 1 
 - -> and ** -> -> reaches into what a StatusOr or optional holds, ** gets the value from an optional inside a StatusOr 
 - std::endl -> new line that also prints straight away instead of waiting 
@@ -141,6 +139,20 @@
 - add_dependencies -> makes CMake build the agent before the test that runs it 
 - TIMEOUT -> stops a test that runs too long, without it an agent that did start would run forever 
 
+## Agent core
+- Agent core -> the part of the agent that decides when to make and send reports, main just keeps calling it 
+- Tick -> a call that gives the core the current time, it only does something if a report is due, main ticks every 100ms 
+- Transport -> the thing that sends a report, the core only knows it has a Send function 
+- Interface -> class that only says which functions exist, other classes fill them in 
+- virtual and = 0 -> a function with no code here, a class built on this one has to write it 
+- virtual destructor -> makes sure the right cleanup runs when an object is deleted through the interface 
+- GrpcTransport -> the real transport, sends reports to the collector over gRPC 
+- Fake -> simple stand-in used in tests, the fake transport saves reports in a list instead of sending them 
+- std::shared_ptr and std::unique_ptr -> pointers that free the object for us, shared can have several owners and unique only one 
+- TEST_F and fixture class -> tests that share setup, each test gets a fresh copy of the class's variables 
+- absl::InfinitePast -> a time before every other time, so the first tick always sends 
+- sleep_for -> pauses the program for a length of time 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
@@ -148,3 +160,7 @@
 - Shared test helpers -> fixtures.h has the code for making fake files, used by both reader and report tests 
 - Merged tests -> two report tests ran the same code, so now they're one 
 - now to current -> renamed in the CPU reader, now means the time everywhere else 
+- Report timing -> the agent core now times reports from the time passed in instead of sleep_until and steady_clock, so tests can pick the times 
+- Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet 
+- SendReport -> moved into GrpcTransport, so the core can use a fake one in tests 
+- Report fixtures -> moved into fixtures.h, the agent core tests need them too 

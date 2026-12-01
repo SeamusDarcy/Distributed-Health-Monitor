@@ -1,5 +1,4 @@
 #include <chrono>
-#include <cstdint>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -9,8 +8,8 @@
 #include <absl/time/clock.h>
 #include <grpcpp/grpcpp.h>
 
-#include "report_builder.h"
-#include "send_report.h"
+#include "agent_core.h"
+#include "grpc_transport.h"
 
 ABSL_FLAG(std::string, name, "", "this agent's name");
 ABSL_FLAG(std::string, collector, "localhost:50051", "collector address");
@@ -32,27 +31,13 @@ int main(int argc, char** argv) {
     }
 
     const std::string address = absl::GetFlag(FLAGS_collector);
-    const auto stub = dhm::Monitor::NewStub(
-        grpc::CreateChannel(address, grpc::InsecureChannelCredentials()));
-    ReportBuilder builder(name, interval, "/", absl::GetFlag(FLAGS_disk_path));
+    GrpcTransport transport(grpc::CreateChannel(address, grpc::InsecureChannelCredentials()));
+    AgentCore agent(ReportBuilder(name, interval, "/", absl::GetFlag(FLAGS_disk_path)),
+                    interval, transport);
 
-    std::uint64_t seq = 0;
-    // each wake-up is timed from the last one, so slow sends don't push reports later
-    auto next = std::chrono::steady_clock::now();
+    std::cout << "sending reports to " << address << std::endl;
     while (true) {
-        auto report = builder.Build(absl::Now());
-        if (!report.ok()) {
-            std::cerr << "could not read metrics: " << report.status() << "\n";
-        } else {
-            report->set_seq(++seq);
-            const absl::Status status = SendReport(*stub, *report);
-            if (!status.ok()) {
-                std::cerr << "could not send report to " << address << ": " << status << "\n";
-            } else {
-                std::cout << "report " << seq << " acknowledged by " << address << std::endl;
-            }
-        }
-        next += absl::ToChronoMilliseconds(interval);
-        std::this_thread::sleep_until(next);
+        agent.Tick(absl::Now());
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 }

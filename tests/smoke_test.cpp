@@ -9,7 +9,7 @@
 #include <gtest/gtest.h>
 #include <grpcpp/grpcpp.h>
 
-#include "agent/send_report.h"
+#include "agent/grpc_transport.h"
 #include "collector/monitor_service.h"
 
 // keeps every log message, so the test can see what the collector received
@@ -32,7 +32,7 @@ TEST(Smoke, ReportReachesTheCollector) {
     const auto server = builder.BuildAndStart();
     ASSERT_TRUE(server);
 
-    const auto stub = dhm::Monitor::NewStub(grpc::CreateChannel(
+    GrpcTransport transport(grpc::CreateChannel(
         absl::StrCat("localhost:", port), grpc::InsecureChannelCredentials()));
     dhm::HealthReport report;
     report.set_agent_name("test-agent");
@@ -40,7 +40,7 @@ TEST(Smoke, ReportReachesTheCollector) {
 
     CapturedLogs logs;
     absl::AddLogSink(&logs);
-    const absl::Status status = SendReport(*stub, report);
+    const absl::Status status = transport.Send(report);
     absl::RemoveLogSink(&logs);
 
     EXPECT_TRUE(status.ok()) << status;

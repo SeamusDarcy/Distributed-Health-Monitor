@@ -3,14 +3,6 @@
 #include "agent/report_builder.h"
 #include "fixtures.h"
 
-// every file a report needs, apart from a thermal zone
-std::filesystem::path ReportFixtures() {
-    const auto root = NewFixtureRoot();
-    WriteFixture(root, "proc/stat", "cpu 100 0 0 900 0 0 0 0\n");
-    WriteFixture(root, "proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: 250 kB\n");
-    return WriteFixture(root, "proc/uptime", "3600.00 9000.00\n");
-}
-
 TEST(ReportBuilder, CarriesNameIntervalAndSendTime) {
     ReportBuilder builder("pi", absl::Seconds(5), ReportFixtures(), testing::TempDir());
 
