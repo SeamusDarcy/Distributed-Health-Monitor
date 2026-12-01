@@ -7,6 +7,7 @@
 #include <absl/log/log.h>
 #include <grpcpp/grpcpp.h>
 
+#include "collector_core.h"
 #include "config.h"
 #include "monitor_service.h"
 
@@ -31,7 +32,8 @@ int main(int argc, char** argv) {
     LOG(INFO) << "loaded " << config->agents.size() << " agents from " << config_file;
 
     const std::string address = absl::GetFlag(FLAGS_listen);
-    MonitorService service;
+    CollectorCore core(*config);
+    MonitorService service(core);
     grpc::ServerBuilder builder;
     // gRPC otherwise lets a second collector share the port, splitting the reports between them
     builder.AddChannelArgument(GRPC_ARG_ALLOW_REUSEPORT, 0);

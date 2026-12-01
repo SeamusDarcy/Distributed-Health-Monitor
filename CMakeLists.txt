@@ -40,9 +40,9 @@ add_executable(dhm-agent src/agent/main.cpp)
 target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
         absl::flags absl::flags_parse)
 
-add_library(dhm-collector-lib src/collector/config.cpp)
+add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp)
 target_link_libraries(dhm-collector-lib
-        PUBLIC absl::status absl::statusor
+        PUBLIC dhm-proto absl::status absl::statusor
         PRIVATE nlohmann_json::nlohmann_json absl::strings)
 
 add_executable(dhm-collector src/collector/main.cpp)
@@ -54,7 +54,7 @@ include(GoogleTest)
 
 add_executable(smoke_test tests/smoke_test.cpp)
 target_include_directories(smoke_test PRIVATE src)
-target_link_libraries(smoke_test PRIVATE dhm-proto GTest::gmock GTest::gtest_main
+target_link_libraries(smoke_test PRIVATE dhm-proto dhm-collector-lib GTest::gmock GTest::gtest_main
         absl::log absl::log_sink absl::log_sink_registry absl::status absl::strings)
 gtest_discover_tests(smoke_test)
 
@@ -72,6 +72,11 @@ add_executable(agent_core_test tests/agent_core_test.cpp)
 target_include_directories(agent_core_test PRIVATE src)
 target_link_libraries(agent_core_test PRIVATE dhm-agent-lib GTest::gtest_main)
 gtest_discover_tests(agent_core_test PROPERTIES TIMEOUT 10)
+
+add_executable(collector_core_test tests/collector_core_test.cpp)
+target_include_directories(collector_core_test PRIVATE src)
+target_link_libraries(collector_core_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(collector_core_test)
 
 add_executable(config_test tests/config_test.cpp)
 target_include_directories(config_test PRIVATE src)

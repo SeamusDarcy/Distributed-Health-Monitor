@@ -201,6 +201,21 @@
 - std::set -> list that keeps one of each value, here used to spot an agent listed twice 
 - Structured binding -> const auto& [key, value] splits a pair into two names 
 
+## Report validation
+- Collector core -> the part of the collector that decides things, with no gRPC in it so tests can give it reports directly 
+- MonitorService -> now only passes each report to the core and turns the answer into a gRPC reply 
+- Malformed -> a report that breaks a rule, like an empty name, a percentage outside 0 to 100 or an interval outside 1s to 5m 
+- INVALID_ARGUMENT -> gRPC error for a request that is wrong, the agent sees it and the collector carries on 
+- Rejected -> the collector answers with an error and logs why, nothing is stored 
+- NaN -> "not a number", a value that fails every comparison, so the check is written to make it fail 
+- Ghost agent -> an agent made from a typo in a name, avoided by rejecting names not in the config 
+- std::set contains -> asks whether a value is in the set 
+- Pointer to member (&Class::function) -> points at a function of a class, used in a test to run the same check on three fields 
+- if with an initializer -> if (auto x = f(); !x.ok()) makes x just for that check 
+- constexpr -> value fixed while building, used for the interval limits 
+- Test fixture class (SetUp) -> code that runs before each test, here it starts a collector on a free port 
+- std::make_unique -> makes an object and gives back a pointer that frees it for us 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
