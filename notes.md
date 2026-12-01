@@ -166,6 +166,15 @@
 - std::size_t -> whole number type used for sizes and counts, never negative 
 - std::iota -> fills a list with numbers going up by one, used in tests for the expected sequence numbers 
 
+## Backoff
+- Backoff -> after a failed send the agent waits before trying again, 1s at first and doubling each time, so a down collector isn't hammered 
+- Cap -> the longest the wait grows to, here the interval, as waiting longer would only let the buffer fill up 
+- Jitter -> a random change to each wait, here up to 20% either way, so agents don't all retry at the same moment 
+- absl::BitGen and absl::Uniform -> random number generator, and a random number between two values 
+- std::min -> gives the smaller of two values 
+- namespace with no name -> keeps a function private to its file 
+- std::set -> list that keeps only one of each value, used in a test to count how many different waits there were 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 

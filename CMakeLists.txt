@@ -24,7 +24,7 @@ target_include_directories(dhm-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 add_library(dhm-agent-lib src/agent/agent_core.cpp src/agent/metric_readers.cpp
         src/agent/report_builder.cpp)
 target_link_libraries(dhm-agent-lib
-        PUBLIC dhm-proto absl::status absl::statusor absl::time
+        PUBLIC dhm-proto absl::random_random absl::status absl::statusor absl::time
         PRIVATE absl::strings)
 
 add_executable(dhm-agent src/agent/main.cpp)

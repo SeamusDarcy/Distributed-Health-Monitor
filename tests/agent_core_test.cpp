@@ -1,4 +1,5 @@
 #include <numeric>
+#include <set>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -11,8 +12,10 @@ class FakeTransport : public Transport {
 public:
     std::vector<dhm::HealthReport> sent;
     bool up = true;
+    int attempts = 0;
 
     absl::Status Send(const dhm::HealthReport& report) override {
+        ++attempts;
         if (!up) {
             return absl::UnavailableError("collector is down");
         }
@@ -34,6 +37,17 @@ protected:
         return transport.sent.size();
     }
 
+    // checks that after an attempt at `last`, the next comes `delay` later, give or take 20%,
+    // and returns the time it was seen
+    double ExpectRetry(double last, double delay) {
+        const int attempts = transport.attempts;
+        SentAfterTickAt(last + delay * 0.79);
+        EXPECT_EQ(transport.attempts, attempts) << "retried early, delay " << delay;
+        SentAfterTickAt(last + delay * 1.21);
+        EXPECT_EQ(transport.attempts, attempts + 1) << "retried late, delay " << delay;
+        return last + delay * 1.21;
+    }
+
     // makes `missed` reports while the collector is down, then one more once it's back,
     // and returns the numbers of the reports that arrive
     std::vector<std::uint64_t> SeqsSentAfterOutage(int missed) {
@@ -43,6 +57,8 @@ protected:
         }
         transport.up = true;
         SentAfterTickAt(missed * 10);
+        // the last retry wait can run up to 2s past the interval
+        SentAfterTickAt(missed * 10 + 2);
 
         std::vector<std::uint64_t> seqs;
         for (const auto& report : transport.sent) {
@@ -112,4 +128,42 @@ TEST_F(AgentCoreTest, KeepsAReportUntilItIsAcknowledged) {
     // acknowledged reports are gone, so only the new one is sent
     EXPECT_EQ(SentAfterTickAt(20), 3);
     EXPECT_EQ(transport.sent.back().seq(), 3);
+}
+
+TEST_F(AgentCoreTest, RetryDelayDoublesFromOneSecondUpToTheInterval) {
+    transport.up = false;
+    SentAfterTickAt(0);
+
+    double last = 0;
+    for (const double delay : {1, 2, 4, 8, 10, 10}) {
+        last = ExpectRetry(last, delay);
+    }
+}
+
+TEST_F(AgentCoreTest, SuccessResetsTheRetryDelay) {
+    transport.up = false;
+    SentAfterTickAt(0);
+    const double second = ExpectRetry(0, 1);
+    transport.up = true;
+    ExpectRetry(second, 2);
+
+    transport.up = false;
+    SentAfterTickAt(10);
+    ExpectRetry(10, 1);
+}
+
+TEST_F(AgentCoreTest, RetryDelaysAreJittered) {
+    transport.up = false;
+    std::set<int> waits;  // in tenths of a second
+    int last = 0;
+    for (int tenth = 0; tenth <= 2000; ++tenth) {
+        const int attempts = transport.attempts;
+        SentAfterTickAt(tenth / 10.0);
+        if (transport.attempts > attempts) {
+            waits.insert(tenth - last);
+            last = tenth;
+        }
+    }
+    // without jitter there would only be the waits 0, 1s, 2s, 4s, 8s and 10s
+    EXPECT_GT(waits.size(), 6);
 }

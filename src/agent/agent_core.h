@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 
+#include <absl/random/random.h>
 #include <absl/time/time.h>
 
 #include "report_builder.h"
@@ -16,16 +17,22 @@ public:
 
     static constexpr std::size_t kBufferSize = 30;
 
-    // call often; when a report is due, samples it and sends every unsent one
+    // call often; samples a report when one is due, and sends unsent ones unless backing off
     void Tick(absl::Time now);
 
 private:
-    void SendBuffered();
+    static constexpr absl::Duration kFirstRetryDelay = absl::Seconds(1);
+
+    void Sample(absl::Time now);
+    void SendBuffered(absl::Time now);
 
     ReportBuilder builder_;
     absl::Duration interval_;
     Transport& transport_;
     std::uint64_t seq_ = 0;
     std::deque<dhm::HealthReport> unsent_;  // oldest at the front
+    absl::Duration retry_delay_ = kFirstRetryDelay;
+    absl::Time retry_at_ = absl::InfinitePast();
+    absl::BitGen random_;
     absl::Time next_sample_ = absl::InfinitePast();
 };
