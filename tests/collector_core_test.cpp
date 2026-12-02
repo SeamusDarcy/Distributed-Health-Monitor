@@ -113,6 +113,67 @@ TEST_F(CollectorCoreTest, AgentNeverHeardFromIsListedWithNothingToShow) {
     }
 }
 
+TEST_F(CollectorCoreTest, FirstReportMakesAnAgentUpAndOnlyAHeardOneGoesDown) {
+    Report(ValidReport());
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_UP);
+
+    core.Tick(start + absl::Hours(1));
+
+    EXPECT_EQ(Agent("laptop").state(), dhm::AGENT_STATE_UNKNOWN);
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+}
+
+TEST_F(CollectorCoreTest, DownUsesTheLastIntervalAndTheReceiveTimeNotTheSendTime) {
+    auto first = ValidReport();
+    first.set_interval_ms(10000);
+    Report(first, 0);
+    auto second = ValidReport();
+    second.set_seq(2);
+    second.set_interval_ms(2000);
+    second.set_sent_at_ms(1);  // a send time far in the past must not count
+    Report(second, 1);
+
+    core.Tick(start + absl::Seconds(1 + 6) - absl::Milliseconds(1));
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_UP);
+
+    core.Tick(start + absl::Seconds(1 + 6));
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+}
+
+TEST_F(CollectorCoreTest, DownAgentNeedsTwoOnTimeReportsInARowToBeUp) {
+    auto report = ValidReport();  // 10s interval, so late is 30s or more after the last report
+    Report(report, 0);
+    core.Tick(start + absl::Seconds(30));
+    ASSERT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+
+    report.set_seq(2);
+    Report(report, 100);
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+
+    report.set_seq(3);
+    Report(report, 130);  // late again, so the count starts over
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+
+    report.set_seq(4);
+    Report(report, 139.999);
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_UP);
+}
+
+TEST_F(CollectorCoreTest, EachAgentGoesDownOnItsOwnInterval) {
+    auto pi = ValidReport();
+    pi.set_interval_ms(2000);
+    auto laptop = ValidReport();
+    laptop.set_agent_name("laptop");
+    laptop.set_interval_ms(10000);
+    Report(pi);
+    Report(laptop);
+
+    core.Tick(start + absl::Seconds(6));
+
+    EXPECT_EQ(Agent("pi").state(), dhm::AGENT_STATE_DOWN);
+    EXPECT_EQ(Agent("laptop").state(), dhm::AGENT_STATE_UP);
+}
+
 TEST_F(CollectorCoreTest, KeepsTheLatestReportAndWhenItArrived) {
     auto first = ValidReport();
     first.set_mem_used_percent(10);

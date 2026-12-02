@@ -21,6 +21,14 @@ std::string LastSeen(const dhm::AgentStatus& agent, absl::Time now) {
     return absl::StrCat(absl::FormatDuration(absl::Trunc(age, absl::Seconds(1))), " ago");
 }
 
+const char* State(dhm::AgentState state) {
+    switch (state) {
+        case dhm::AGENT_STATE_UP: return "UP";
+        case dhm::AGENT_STATE_DOWN: return "DOWN";
+        default: return "UNKNOWN";
+    }
+}
+
 std::string Value(bool present, double value, const char* unit) {
     return present ? absl::StrFormat("%.1f%s", value, unit) : "-";
 }
@@ -29,12 +37,12 @@ std::string Value(bool present, double value, const char* unit) {
 
 std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) {
     std::vector<std::vector<std::string>> rows = {
-        {"NAME", "LAST SEEN", "CPU", "MEM", "DISK", "TEMP"}};
+        {"NAME", "STATE", "LAST SEEN", "CPU", "MEM", "DISK", "TEMP"}};
     for (const auto& agent : status.agents()) {
         const auto& report = agent.latest_report();
         // a silent agent has no report, so its numbers show as -
         const bool heard = agent.has_last_seen_ms();
-        rows.push_back({agent.name(), LastSeen(agent, now),
+        rows.push_back({agent.name(), State(agent.state()), LastSeen(agent, now),
                         Value(report.has_cpu_percent(), report.cpu_percent(), "%"),
                         Value(heard, report.mem_used_percent(), "%"),
                         Value(heard, report.disk_used_percent(), "%"),

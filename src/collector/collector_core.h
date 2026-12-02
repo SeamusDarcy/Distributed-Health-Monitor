@@ -24,12 +24,17 @@ public:
     // when the report is malformed
     absl::Status OnReport(const dhm::HealthReport& report, absl::Time received);
 
+    // moves agents that have gone quiet to DOWN, called about once a second with the time now
+    void Tick(absl::Time now);
+
     dhm::ClusterStatus GetStatus() const;
 
 private:
     struct Agent {
         std::optional<dhm::HealthReport> latest;
         absl::Time received;
+        dhm::AgentState state = dhm::AGENT_STATE_UNKNOWN;
+        int on_time_streak = 0;  // on-time reports in a row since the agent went DOWN
     };
 
     absl::Status Validate(const dhm::HealthReport& report) const;

@@ -1,4 +1,6 @@
+#include <chrono>
 #include <string>
+#include <thread>
 
 #include <absl/flags/flag.h>
 #include <absl/flags/parse.h>
@@ -46,5 +48,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     LOG(INFO) << "listening on " << address;
+
+    // checks once a second for agents that have gone quiet
+    const std::jthread ticker([&core](const std::stop_token& stop) {
+        while (!stop.stop_requested()) {
+            core.Tick(absl::Now());
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    });
     server->Wait();
 }

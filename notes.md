@@ -247,6 +247,16 @@
 - Deadline -> how long dhmctl waits for the collector before giving up, so a down collector gives an error instead of a hang 
 - Exit code -> 0 means it worked and 1 means it didn't, so scripts can tell 
 
+## Agent states
+- UNKNOWN -> an agent the collector has never heard from, it can't go DOWN because there is no interval to miss yet 
+- UP -> the agent reported and hasn't gone quiet 
+- DOWN -> the agent has been quiet for 3 intervals in a row 
+- Tick -> a function the collector calls about once a second with the time now, it checks which agents have gone quiet 
+- Ticker thread -> a thread in the collector's main that calls Tick every second with the real time, the core itself never reads the clock 
+- STATE column -> dhmctl status shows UP, DOWN or UNKNOWN for each agent next to its name 
+- On-time report -> a report that arrives less than 3 intervals after the one before, a DOWN agent needs 2 in a row to be UP again, so a flapping laptop doesn't bounce between states 
+- First report after DOWN -> counts as the first of the 2, as the gap before it is always long, a late one after that starts the count over 
+
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
 - Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
