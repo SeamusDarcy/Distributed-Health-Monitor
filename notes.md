@@ -358,3 +358,14 @@
 - Burn rate -> failure ratio of the last hour divided by (1 - target), 1.0 means failing exactly as fast as the target allows and 10 means ten times faster, a - means no results in the last hour 
 - 100% target -> the budget is 0, so any failure shows -inf% budget and an infinite burn rate 
 - std::erase_if -> deletes every item of a list or map that passes a test, used to drop old buckets 
+
+## SLO file
+- SLO file -> where the collector keeps the buckets between runs, set with --slo_file, slo.json in the current folder unless set 
+- Saving -> every 60 seconds and once more on shutdown, so a crash loses at most the last 60 seconds 
+- Temporary file and rename -> the collector writes slo.json.tmp and then renames it over slo.json, a rename can't be half done, so a crash mid-save leaves the old file whole 
+- Loading -> on start the buckets are read back and the ones older than the window are dropped, buckets of a service no longer in the config are ignored 
+- Missing file -> means a first run, so history starts empty 
+- Broken file -> stops startup with an error naming the file, because starting empty would overwrite it at the next save and lose history that might still be fixed by hand 
+- Signal -> a message the system sends a program, Ctrl+C sends SIGINT and kill sends SIGTERM, by default both end the program at once without a final save 
+- pthread_sigmask -> blocks signals in the calling thread and the threads it starts later, main does it first so only one thread is left to receive them 
+- sigwait -> the signal thread waits in it until SIGINT or SIGTERM arrives, then asks the gRPC server to shut down so the final save can run 

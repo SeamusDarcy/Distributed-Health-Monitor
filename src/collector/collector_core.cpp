@@ -1,8 +1,12 @@
 #include "collector_core.h"
 
+#include <filesystem>
+#include <fstream>
 #include <limits>
+#include <sstream>
 
 #include <absl/strings/str_cat.h>
+#include <nlohmann/json.hpp>
 
 namespace {
 
@@ -178,4 +182,70 @@ dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {
         }
     }
     return status;
+}
+
+// the file is {"services": {"<name>": {"<minute>": [passed, failed]}}}
+absl::Status CollectorCore::SaveSlo(const std::string& path) const {
+    nlohmann::json services = nlohmann::json::object();
+    {
+        const std::lock_guard lock(mutex_);
+        for (const auto& [name, service] : services_) {
+            nlohmann::json minutes = nlohmann::json::object();
+            for (const auto& [minute, bucket] : service.buckets) {
+                minutes[std::to_string(minute)] = {bucket.passed, bucket.failed};
+            }
+            services[name] = minutes;
+        }
+    }
+    const std::string temporary = path + ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::trunc);
+        out << nlohmann::json{{"services", services}}.dump();
+        if (!out.flush()) {
+            return absl::InternalError(absl::StrCat("could not write ", temporary));
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        return absl::InternalError(absl::StrCat("could not rename ", temporary, " to ", path, ": ",
+                                                error.message()));
+    }
+    return absl::OkStatus();
+}
+
+absl::Status CollectorCore::LoadSlo(const std::string& path, absl::Time now) {
+    if (!std::filesystem::exists(path)) return absl::OkStatus();
+    const auto broken = [&](std::string_view why) {
+        return absl::InvalidArgumentError(absl::StrCat("SLO file ", path, ": ", why));
+    };
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    if (!in) return broken("could not be read");
+
+    std::map<std::string, std::map<std::int64_t, SloBucket>> loaded;
+    try {
+        const auto file = nlohmann::json::parse(text.str());
+        for (const auto& [name, minutes] : file.at("services").items()) {
+            for (const auto& [minute, counts] : minutes.items()) {
+                if (counts.size() != 2) return broken("bad bucket counts");
+                const int passed = counts.at(0).get<int>(), failed = counts.at(1).get<int>();
+                if (passed < 0 || failed < 0) return broken("bad bucket counts");
+                loaded[name][std::stoll(minute)] = {passed, failed};
+            }
+        }
+    } catch (const std::exception& error) {
+        return broken(error.what());
+    }
+
+    const std::lock_guard lock(mutex_);
+    for (auto& [name, buckets] : loaded) {
+        // a service that has left the config has nothing to show its history in
+        const auto service = services_.find(name);
+        if (service == services_.end()) continue;
+        service->second.buckets = std::move(buckets);
+        DropOldBuckets(service->second, now);
+    }
+    return absl::OkStatus();
 }

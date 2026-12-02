@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include "collector/collector_core.h"
+#include "fixtures.h"
 
 using testing::HasSubstr;
 
@@ -421,4 +422,44 @@ TEST(CollectorCoreSlo, ATargetOf100AllowsNoFailures) {
     EXPECT_EQ(core.GetStatus(start).services(0).budget_remaining_percent(),
               -std::numeric_limits<double>::infinity());
     EXPECT_EQ(core.GetStatus(start).services(0).burn_rate_1h(), std::numeric_limits<double>::infinity());
+}
+
+class CollectorCoreSloFileTest : public CollectorCoreSloTest {
+protected:
+    const std::string file = (NewFixtureRoot() / "slo.json").string();
+};
+
+TEST_F(CollectorCoreSloFileTest, SavedBucketsLoadBackAsTheSameNumbersAndOldOnesAreDropped) {
+    Result(false, start);                                // leaves the window below
+    Result(true, start + absl::Hours(20));
+    Result(false, start + absl::Hours(20) + absl::Seconds(5));
+    Result(true, start + absl::Hours(20) + absl::Seconds(10));
+    ASSERT_TRUE(core.SaveSlo(file).ok());
+    EXPECT_FALSE(std::filesystem::exists(file + ".tmp"));  // renamed, not left behind
+
+    CollectorCore restarted{MakeConfig()};
+    const absl::Time now = start + absl::Hours(20) + absl::Minutes(1);
+    ASSERT_TRUE(restarted.LoadSlo(file, now).ok());
+    const auto before = core.GetStatus(now).services(0), after = restarted.GetStatus(now).services(0);
+    EXPECT_NEAR(after.uptime_percent(), 50, 1e-9);
+    EXPECT_EQ(after.uptime_percent(), before.uptime_percent());
+    EXPECT_EQ(after.budget_remaining_percent(), before.budget_remaining_percent());
+    EXPECT_EQ(after.burn_rate_1h(), before.burn_rate_1h());
+
+    CollectorCore later{MakeConfig()};
+    const absl::Time far_later = start + absl::Hours(24) + absl::Minutes(1);  // the first bucket is out
+    ASSERT_TRUE(later.LoadSlo(file, far_later).ok());
+    EXPECT_NEAR(later.GetStatus(far_later).services(0).uptime_percent(), 200.0 / 3, 1e-9);
+}
+
+TEST_F(CollectorCoreSloFileTest, AMissingFileIsEmptyHistoryAndABrokenOneIsAnErrorNamingIt) {
+    ASSERT_TRUE(core.LoadSlo(file, start).ok());
+    EXPECT_FALSE(Web(start).has_uptime_percent());
+
+    for (const char* text : {"garbage", R"({"services": {"web": {"1": [1]}}})", R"({"services": {"web": {"1": [-1, 0]}}})"}) {
+        WriteFixture(std::filesystem::path(file).parent_path(), "slo.json", text);
+        const auto status = core.LoadSlo(file, start);
+        EXPECT_FALSE(status.ok()) << text;
+        EXPECT_THAT(std::string(status.message()), HasSubstr(file));
+    }
 }

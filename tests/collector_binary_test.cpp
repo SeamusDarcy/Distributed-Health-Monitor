@@ -44,3 +44,15 @@ TEST(CollectorBinary, RefusesToStartOnAnInvalidConfigAndNamesTheField) {
     EXPECT_EQ(result.exit_code, 1);
     EXPECT_THAT(result.output, testing::HasSubstr("agnets"));
 }
+
+TEST(CollectorBinary, RefusesToStartOnABrokenSloFileAndNamesIt) {
+    const auto root = NewFixtureRoot();
+    WriteFixture(root, "config.json", R"({"agents": ["pi"]})");
+    WriteFixture(root, "slo.json", "garbage");
+
+    const auto result = RunCollector("--config=" + (root / "config.json").string() +
+                                     " --slo_file=" + (root / "slo.json").string());
+
+    EXPECT_EQ(result.exit_code, 1);
+    EXPECT_THAT(result.output, testing::HasSubstr((root / "slo.json").string()));
+}

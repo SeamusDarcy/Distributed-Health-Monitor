@@ -1,4 +1,6 @@
 #include <chrono>
+#include <csignal>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -19,6 +21,7 @@
 #include "tcp_check.h"
 
 ABSL_FLAG(std::string, config, "", "JSON config file with the agents");
+ABSL_FLAG(std::string, slo_file, "slo.json", "file the SLO history is saved to and loaded from");
 ABSL_FLAG(std::string, listen, "0.0.0.0:50051", "address to serve gRPC on");
 
 int main(int argc, char** argv) {
@@ -38,8 +41,22 @@ int main(int argc, char** argv) {
     }
     LOG(INFO) << "loaded " << config->agents.size() << " agents from " << config_file;
 
+    // blocked before any thread starts, so every thread inherits it and only the signal thread
+    // below receives Ctrl+C and SIGTERM
+    sigset_t signals;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGINT);
+    sigaddset(&signals, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+
     const std::string address = absl::GetFlag(FLAGS_listen);
+    const std::string slo_file = absl::GetFlag(FLAGS_slo_file);
     CollectorCore core(*config);
+    // a broken file stops startup, as starting empty would overwrite it at the next save
+    if (const auto status = core.LoadSlo(slo_file, absl::Now()); !status.ok()) {
+        LOG(ERROR) << status.message();
+        return 1;
+    }
     MonitorService service(core);
     grpc::ServerBuilder builder;
     // gRPC otherwise lets a second collector share the port, splitting the reports between them
@@ -54,7 +71,7 @@ int main(int argc, char** argv) {
     }
     LOG(INFO) << "listening on " << address;
 
-    Scheduler scheduler(
+    auto scheduler = std::make_unique<Scheduler>(
         config->services,
         [](const Service& service) {
             if (service.type == "http") {
@@ -72,12 +89,27 @@ int main(int argc, char** argv) {
             }
         });
 
-    // checks once a second for agents that have gone quiet
-    const std::jthread ticker([&core](const std::stop_token& stop) {
-        while (!stop.stop_requested()) {
-            core.Tick(absl::Now());
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-        }
-    });
-    server->Wait();
+    const auto save = [&] {
+        if (const auto status = core.SaveSlo(slo_file); !status.ok()) LOG(ERROR) << status.message();
+    };
+    {
+        // once a second checks for agents that have gone quiet, and every 60s saves the SLO history
+        const std::jthread ticker([&](const std::stop_token& stop) {
+            int seconds = 0;
+            while (!stop.stop_requested()) {
+                core.Tick(absl::Now());
+                if (++seconds % 60 == 0) save();
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
+        });
+        const std::jthread signal_thread([&] {
+            int signal = 0;
+            sigwait(&signals, &signal);
+            LOG(INFO) << "shutting down";
+            server->Shutdown();
+        });
+        server->Wait();
+    }
+    scheduler.reset();  // waits for running checks, so the final save has every result
+    save();
 }

@@ -40,6 +40,15 @@ public:
     // `now` is the time the SLO numbers are worked out for
     dhm::ClusterStatus GetStatus(absl::Time now) const;
 
+    // writes the SLO buckets to a temporary file and renames it over `path`, so a crash
+    // mid-save leaves the old file whole
+    absl::Status SaveSlo(const std::string& path) const;
+
+    // reads the buckets saved in `path`, dropping those that have left the window at `now`.
+    // A missing file is fine (empty history), a file that can't be read or parsed is an error
+    // naming it
+    absl::Status LoadSlo(const std::string& path, absl::Time now);
+
 private:
     struct Agent {
         std::optional<dhm::HealthReport> latest;
