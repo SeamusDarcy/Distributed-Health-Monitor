@@ -188,7 +188,7 @@
 - std::function -> variable that holds a function, the fake transport uses it to run something in the middle of a send 
 
 ## Config
-- Config -> JSON file the collector reads when it starts, for now it lists the agents that are allowed to report 
+- Config -> JSON file the collector reads when it starts, it lists the agents that are allowed to report and the services to check 
 - JSON -> text format for data, like {"agents": ["pi", "laptop"]}, made of objects in {}, lists in [] and strings in "" 
 - nlohmann/json -> library that reads JSON, one header file and no other setup 
 - FetchContent -> CMake downloads a library while configuring, used only because the system package isn't installed 
@@ -256,6 +256,30 @@
 - STATE column -> dhmctl status shows UP, DOWN or UNKNOWN for each agent next to its name 
 - On-time report -> a report that arrives less than 3 intervals after the one before, a DOWN agent needs 2 in a row to be UP again, so a flapping laptop doesn't bounce between states 
 - First report after DOWN -> counts as the first of the 2, as the gap before it is always long, a late one after that starts the count over 
+
+## Service config
+- Service -> something the collector checks, listed in the config with a name, a type, an SLO target and optional interval and timeout 
+- SLO target -> the percent of checks that should pass, from 0 to 100 
+- Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set) 
+- Service rules -> unique name of a-z, 0-9 and -, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
+
+## Scheduler
+- Scheduler -> one thread that works out which checks are due and puts them in a queue 
+- Worker pool -> 4 threads that take checks off the queue, so a slow check only holds up its own worker 
+- Skipped round -> a service still being checked when it's due again is skipped, so slow checks can't pile up 
+- std::condition_variable_any -> lets a thread sleep until it's told to wake or asked to stop, which a plain condition variable can't do with a stop token 
+- std::stop_token -> how a jthread is asked to stop, the waits give up as soon as it's set 
+
+## TCP check
+- TCP check -> tries to open a connection to a host and port, and passes if it opens in time 
+- Non-blocking connect -> connect returns at once and poll waits up to the timeout, so the check can give up 
+- getaddrinfo -> turns a host name into addresses, the check tries each one because localhost can be both ::1 and 127.0.0.1 
+- Listen backlog -> how many unanswered connections a listener holds, the timeout test fills it so the next connect hangs 
+
+## Check results
+- Check result -> pass or fail, how long it took and an error message, handed to the core with the time it finished 
+- Unchecked service -> one in the config with no result yet, it's listed with no pass or fail, latency or error 
+- Services table -> the second table in dhmctl status, one row per service with type, passed or failed, latency and error, a - means there is no value 
 
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
