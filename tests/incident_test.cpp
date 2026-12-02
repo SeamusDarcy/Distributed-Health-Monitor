@@ -25,6 +25,9 @@ protected:
         service.name = "web";
         service.type = "tcp";
         service.slo_target = 99;
+        // 10000 expected checks in 24h, so the budget is 100 failures and a fast burn is 10
+        service.interval = absl::Milliseconds(8640);
+        config.slo_window = absl::Hours(24);
         config.services = {service};
         return config;
     }
@@ -49,6 +52,24 @@ protected:
         return report;
     }
 
+    // one report with this disk use, 10 seconds after the one before
+    void Disk(double percent) {
+        at += absl::Seconds(10);
+        dhm::HealthReport report = Report(++seq);
+        report.set_disk_used_percent(percent);
+        ASSERT_TRUE(core.OnReport(report, at).ok());
+    }
+
+    // the alerts about one subject
+    std::vector<Alert> About(const std::string& subject) {
+        std::vector<Alert> found;
+        for (const auto& alert : notifier.alerts) {
+            if (alert.subject == subject) found.push_back(alert);
+        }
+        return found;
+    }
+
+    int seq = 0;
     FakeNotifier notifier;
     CollectorCore core{MakeConfig(), &notifier};
     absl::Time at = absl::FromUnixSeconds(1000);
@@ -123,4 +144,76 @@ TEST_F(IncidentTest, AnAgentGoingDownOpensAnIncidentAndComingBackResolvesIt) {
     EXPECT_FALSE(notifier.alerts[1].firing);
     EXPECT_EQ(notifier.alerts[1].subject, "pi");
     EXPECT_EQ(notifier.alerts[1].duration, absl::Seconds(30));
+}
+
+TEST_F(IncidentTest, ADiskAtNinetyForThreeReportsAlertsAndTwoBelowEightyFiveResolve) {
+    Disk(90);
+    Disk(90);
+    Disk(89.9);  // starts the count over
+    Disk(90);
+    Disk(90);
+    EXPECT_TRUE(notifier.alerts.empty());
+
+    Disk(90);
+    ASSERT_EQ(notifier.alerts.size(), 1);
+    EXPECT_EQ(notifier.alerts[0].subject, "pi disk");  // not the agent's own "pi"
+    EXPECT_TRUE(notifier.alerts[0].firing);
+    EXPECT_EQ(notifier.alerts[0].error, "disk 90% used");
+
+    Disk(84.9);
+    Disk(85);  // not below 85, so the resolve count starts over
+    Disk(84.9);
+    EXPECT_EQ(notifier.alerts.size(), 1);
+
+    Disk(84.9);
+    ASSERT_EQ(notifier.alerts.size(), 2);
+    EXPECT_EQ(notifier.alerts[1].subject, "pi disk");
+    EXPECT_FALSE(notifier.alerts[1].firing);
+}
+
+TEST_F(IncidentTest, AFastBurnOpensAtATenthOfTheBudgetAndResolvesWhenTheHourPasses) {
+    Fail(9);
+    EXPECT_TRUE(About("web fast burn").empty());
+
+    Fail();
+    ASSERT_EQ(About("web fast burn").size(), 1);
+    EXPECT_TRUE(About("web fast burn")[0].firing);
+
+    // the service's own incident resolves, the fast burn doesn't
+    Pass(2);
+    EXPECT_EQ(About("web").size(), 2);
+    EXPECT_EQ(About("web fast burn").size(), 1);
+
+    // the failures are in the minutes starting at 960s and 1020s, so the first leaves at 4560s
+    core.Tick(absl::FromUnixSeconds(4559));
+    EXPECT_EQ(About("web fast burn").size(), 1);
+    core.Tick(absl::FromUnixSeconds(4560));
+    ASSERT_EQ(About("web fast burn").size(), 2);
+    EXPECT_FALSE(About("web fast burn")[1].firing);
+}
+
+TEST_F(IncidentTest, WithNoBudgetOneFailureIsAFastBurnAndNoneIsNot) {
+    Config config = MakeConfig();
+    config.services[0].slo_target = 100;
+    CollectorCore strict(config, &notifier);
+
+    ASSERT_TRUE(strict.OnCheckResult("web", {.passed = true}, at).ok());
+    strict.Tick(at);
+    EXPECT_TRUE(notifier.alerts.empty());
+
+    ASSERT_TRUE(strict.OnCheckResult("web", {.passed = false}, at).ok());
+    ASSERT_EQ(notifier.alerts.size(), 1);
+    EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
+}
+
+TEST_F(IncidentTest, ATargetWithRoundingErrorStillOpensAtExactlyATenth) {
+    Config config = MakeConfig();
+    config.services[0].slo_target = 99.8;  // a budget of 20, worked out as a hair more
+    CollectorCore rounded(config, &notifier);
+
+    ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
+    EXPECT_TRUE(notifier.alerts.empty());
+    ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
+    ASSERT_EQ(notifier.alerts.size(), 1);
+    EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
 }

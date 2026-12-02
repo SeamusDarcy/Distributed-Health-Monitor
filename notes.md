@@ -15,6 +15,7 @@
 - Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
 - DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
 - GetStatus time -> GetStatus now takes the time, because uptime, budget and burn rate depend on which buckets are still inside the window, so tests can pick it 
+- Fast burn rounding -> a tiny margin is allowed on the fast burn line, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
 
 ## Compose security
 - Open resolver -> a DNS server that answers anyone who asks, including the internet, which can be abused to attack others, Pi-hole listens on all interfaces so the other machines on the LAN can use it 
@@ -372,14 +373,14 @@
 
 ## Incidents
 - Incident -> one problem with one subject, from the moment it opens until it resolves, so a long outage is one alert and not one every few seconds 
-- Subject -> what the incident is about, the service's name or the agent's name, which is why a service can't share a name with an agent 
-- Incident rule -> OK becomes FIRING after 3 failures in a row, and FIRING becomes OK after 2 successes in a row, the same rule for every subject 
+- Subject -> what the incident is about, the service's name, the agent's name, or one of those followed by disk or fast burn, which is why a service can't share a name with an agent 
+- Incident rule -> OK becomes FIRING after 3 failures in a row, and FIRING becomes OK after 2 successes in a row, used for services and disks, with agents and fast burns deciding for themselves 
 - In a row -> a result of the other kind starts the count over, so 2 failures, a pass and 2 failures never alert 
 - Incident tracker -> the small class that holds the rule, it keeps the counts per subject and hands back an alert only when an incident opens or resolves 
 - Agent incident -> opens when the agent goes DOWN and resolves when it is UP again, the agent states already do their own counting so the tracker doesn't count again 
 - Alert -> what the collector wants to say, a subject, whether it is firing or resolved, the last error or how long it lasted 
 - Notifier -> the interface the core sends alerts to, tests give it a fake one that just keeps them in a list 
-- INCIDENT column -> dhmctl status shows open for a service with an open incident 
+- INCIDENT column -> dhmctl status shows open for a service with an open incident, disk and fast burn incidents aren't shown there 
 
 ## ntfy alerts
 - ntfy -> a service that sends a push message to your phone from one HTTP POST, the app subscribes to a topic 
@@ -391,3 +392,14 @@
 - Waiting with a stop token -> the sender sleeps on a condition variable that also wakes when the sender is destroyed, so shutdown doesn't wait out a 30s retry 
 - CURLOPT_FAILONERROR -> makes libcurl treat a 4xx or 5xx answer as a failure, so those are retried too 
 - Fake HTTP listener -> a test server on localhost that fails the first requests and then answers, it checks the retries and the exact request posted 
+
+## Disk alerts
+- Disk incident -> opens after 3 reports in a row with the disk at or above 90%, with the subject like pi disk 
+- Clearing line -> an open disk incident resolves after 2 reports in a row below 85%, a report from 85% to 90% starts that count over 
+- Hysteresis -> using a higher line to open than to resolve, so a disk hovering around one number doesn't keep alerting 
+
+## Fast burn alerts
+- Fast burn -> the failures in the last hour have reached 10% of the error budget for the whole window, so the service is using it up quickly 
+- Fast burn incident -> subject like web fast burn, opens and resolves as soon as the count crosses the line, as an hour of results is already more than one blip 
+- Checked on Tick -> also checked once a second, because failures leave the last hour with time even if no new result arrives 
+- No budget -> with a 100% target a single failure is a fast burn, and no failures never is 

@@ -18,6 +18,14 @@ constexpr std::uint64_t kRestartDrop = 30;
 constexpr int kMissedIntervals = 3;
 // a DOWN agent is UP again after this many on-time reports in a row
 constexpr int kReturnReports = 2;
+// a disk this full is a failure, and an open incident only counts a report below the lower one
+// as a success, so a disk hovering around one line can't keep alerting
+constexpr double kDiskFullPercent = 90;
+constexpr double kDiskClearPercent = 85;
+// a fast burn is this share of the window's budget failed within the burn span
+constexpr double kFastBurnShare = 0.1;
+// targets like 99.8 have no exact binary form, so the line can come out a hair above a whole number
+constexpr double kRounding = 1e-9;
 
 // an agent starts again at 1, so that's a restart too; anything else at or below the latest
 // number, but less than a restart's drop below it, is a late or duplicate report
@@ -96,6 +104,7 @@ absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time
             received - agent.received < kMissedIntervals * absl::Milliseconds(report.interval_ms());
         agent.on_time_streak = on_time ? agent.on_time_streak + 1 : 1;
     }
+    CheckDisk(report, received);
     agent.latest = report;
     agent.received = received;
     if (agent.state != dhm::AGENT_STATE_DOWN || agent.on_time_streak >= kReturnReports) {
@@ -119,6 +128,7 @@ absl::Status CollectorCore::OnCheckResult(const std::string& service, const Chec
     SloBucket& bucket = service_state.buckets[MinuteOf(at)];
     ++(result.passed ? bucket.passed : bucket.failed);
     Notify(incidents_.OnResult(service, result.passed, result.error, at));
+    CheckFastBurn(service_state, at);
     return absl::OkStatus();
 }
 
@@ -136,7 +146,47 @@ void CollectorCore::Tick(absl::Time now) {
     }
     for (auto& [name, service] : services_) {
         DropOldBuckets(service, now);
+        // failures leave the last hour with time, not only when a result arrives
+        CheckFastBurn(service, now);
     }
+}
+
+void CollectorCore::CheckDisk(const dhm::HealthReport& report, absl::Time at) {
+    const std::string subject = report.agent_name() + " disk";
+    const double used = report.disk_used_percent();
+    const double limit = incidents_.IsOpen(subject) ? kDiskClearPercent : kDiskFullPercent;
+    Notify(incidents_.OnResult(subject, used < limit,
+                               absl::StrCat("disk ", used, "% used"), at));
+}
+
+void CollectorCore::CheckFastBurn(const ServiceState& service, absl::Time now) {
+    const std::string subject = service.config.name + " fast burn";
+    const int failed = Count(service, now, kBurnSpan).failed;
+    const double budget = Budget(service);
+    // a 100% target has no budget, so any failure is a fast burn, but none is not
+    if (failed > 0 && failed >= kFastBurnShare * budget - kRounding) {
+        Notify(incidents_.Open(
+            subject, absl::StrCat(failed, " failed checks in the last hour, the budget is ", budget),
+            now));
+    } else {
+        Notify(incidents_.Resolve(subject, now));
+    }
+}
+
+CollectorCore::SloBucket CollectorCore::Count(const ServiceState& service, absl::Time now,
+                                              absl::Duration span) {
+    SloBucket total;
+    for (const auto& [minute, bucket] : service.buckets) {
+        if (!InSpan(minute, now, span)) continue;
+        total.passed += bucket.passed;
+        total.failed += bucket.failed;
+    }
+    return total;
+}
+
+double CollectorCore::Budget(const ServiceState& service) const {
+    return (100 - service.config.slo_target) *
+           absl::FDivDuration(slo_window_, service.config.interval) / 100;
 }
 
 void CollectorCore::Notify(const std::optional<Alert>& alert) const {
@@ -148,20 +198,11 @@ void CollectorCore::DropOldBuckets(ServiceState& service, absl::Time now) {
 }
 
 void CollectorCore::FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const {
-    int passed = 0, failed = 0, hour_passed = 0, hour_failed = 0;
-    for (const auto& [minute, bucket] : service.buckets) {
-        if (!InSpan(minute, now, slo_window_)) continue;
-        passed += bucket.passed;
-        failed += bucket.failed;
-        if (InSpan(minute, now, kBurnSpan)) {
-            hour_passed += bucket.passed;
-            hour_failed += bucket.failed;
-        }
-    }
+    const auto [passed, failed] = Count(service, now, slo_window_);
+    const auto [hour_passed, hour_failed] = Count(service, now, kBurnSpan);
     const double allowed = 1 - service.config.slo_target / 100;
-    const double expected_checks = absl::FDivDuration(slo_window_, service.config.interval);
     if (passed + failed > 0) entry.set_uptime_percent(100.0 * passed / (passed + failed));
-    entry.set_budget_remaining_percent(100 * (1 - Over(failed, allowed * expected_checks)));
+    entry.set_budget_remaining_percent(100 * (1 - Over(failed, Budget(service))));
     if (hour_passed + hour_failed > 0) {
         entry.set_burn_rate_1h(Over(static_cast<double>(hour_failed) / (hour_passed + hour_failed), allowed));
     }

@@ -73,6 +73,14 @@ private:
         std::map<std::int64_t, SloBucket> buckets;  // by minute since the Unix epoch
     };
 
+    // the results in the buckets still inside `span`
+    static SloBucket Count(const ServiceState& service, absl::Time now, absl::Duration span);
+    // how many checks the service may fail in one window
+    double Budget(const ServiceState& service) const;
+    // opens or resolves the incident for a machine's disk
+    void CheckDisk(const dhm::HealthReport& report, absl::Time at);
+    // opens or resolves the incident for a service using up its budget quickly
+    void CheckFastBurn(const ServiceState& service, absl::Time now);
     // sends the alert, if there is one
     void Notify(const std::optional<Alert>& alert) const;
     void DropOldBuckets(ServiceState& service, absl::Time now);
