@@ -1,3 +1,29 @@
+## Design changes
+- Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
+- Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
+- Fixture folders -> each test gets its own empty folder, so old files or another test can't change the result 
+- Shared test helpers -> fixtures.h has the code for making fake files, used by both reader and report tests 
+- Merged tests -> two report tests ran the same code, so now they're one 
+- now to current -> renamed in the CPU reader, now means the time everywhere else 
+- Report timing -> the agent core now times reports from the time passed in instead of sleep_until and steady_clock, so tests can pick the times 
+- Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet, for example when the laptop wakes from sleep and its clock jumps forward 
+- SendReport -> moved into GrpcTransport, so the core can use a fake one in tests 
+- Report fixtures -> moved into fixtures.h, the agent core tests need them too 
+- Sender thread -> the core's Tick was split into SampleTick and SendTick, because a send can block for 2s or longer when emptying the buffer 
+- Dropped while sending -> a report is only removed if it's still at the front, as a full buffer may have dropped it during the send, and removing anyway would lose the next one 
+- Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 
+- Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
+- DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
+
+## Compose security
+- Open resolver -> a DNS server that answers anyone who asks, including the internet, which can be abused to attack others, Pi-hole listens on all interfaces so the other machines on the LAN can use it 
+- Listening mode ALL -> Pi-hole setting FTLCONF_dns_listeningMode that answers on every interface, kept because LOCAL would stop the laptop and desktop using the Pi 
+- Choice for Pi-hole -> leave it open to the LAN and keep port 53 off the internet, as the only safe fix that still works for the other machines is binding to the Pi's LAN address, which is an extra setting to keep up to date 
+- Must stay true for Pi-hole -> the router has no port forward for 53 (UDP or TCP) or 8080, everything on the LAN is trusted, and the Pi has no way in from outside over IPv6 
+- Default Grafana login -> a fresh Grafana accepts admin with the password admin until someone changes it, so anyone on the LAN could sign in 
+- Choice for Grafana -> the password is set in ticket 14 where Grafana is set up, from an untracked .env file with GF_SECURITY_ADMIN_PASSWORD, so it is done once and never committed 
+- Must be done for Grafana -> keep .env out of git, and don't run Grafana on the Pi or on a network others use before the password is set 
+
 # Notes
 
 ## Proto
@@ -319,19 +345,3 @@
 - Volume -> a folder Docker keeps outside the container, so Grafana's and Pi-hole's data survive a restart 
 - Caddyfile -> Caddy's config, the one here answers ok on port 80 so the HTTP check has something to test 
 
-## Design changes
-- Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
-- Interval check -> moved into IsValidInterval so tests can check the 1s and 5m limits without running the agent 
-- Fixture folders -> each test gets its own empty folder, so old files or another test can't change the result 
-- Shared test helpers -> fixtures.h has the code for making fake files, used by both reader and report tests 
-- Merged tests -> two report tests ran the same code, so now they're one 
-- now to current -> renamed in the CPU reader, now means the time everywhere else 
-- Report timing -> the agent core now times reports from the time passed in instead of sleep_until and steady_clock, so tests can pick the times 
-- Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet, for example when the laptop wakes from sleep and its clock jumps forward 
-- SendReport -> moved into GrpcTransport, so the core can use a fake one in tests 
-- Report fixtures -> moved into fixtures.h, the agent core tests need them too 
-- Sender thread -> the core's Tick was split into SampleTick and SendTick, because a send can block for 2s or longer when emptying the buffer 
-- Dropped while sending -> a report is only removed if it's still at the front, as a full buffer may have dropped it during the send, and removing anyway would lose the next one 
-- Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 
-- Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
-- DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
