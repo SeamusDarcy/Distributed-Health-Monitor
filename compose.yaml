@@ -1,0 +1,35 @@
+services:
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  pihole:
+    image: pihole/pihole:latest
+    restart: unless-stopped
+    ports:
+      - "${PIHOLE_DNS_PORT:-53}:53/udp"
+      - "${PIHOLE_DNS_PORT:-53}:53/tcp"
+      - "8080:80/tcp"
+    environment:
+      FTLCONF_dns_listeningMode: "ALL"
+    volumes:
+      - pihole-data:/etc/pihole
+
+volumes:
+  grafana-data:
+  caddy-data:
+  pihole-data:

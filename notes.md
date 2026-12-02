@@ -258,10 +258,13 @@
 - First report after DOWN -> counts as the first of the 2, as the gap before it is always long, a late one after that starts the count over 
 
 ## Service config
-- Service -> something the collector checks, listed in the config with a name, a type, an SLO target and optional interval and timeout 
+- Service -> something the collector checks, listed in the config with a name, a type (tcp, http, dns or backup), an SLO target and optional interval and timeout 
 - SLO target -> the percent of checks that should pass, from 0 to 100 
 - Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set) 
 - Service rules -> unique name of a-z, 0-9 and -, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
+- Service types -> tcp needs host and port, http needs url and can have expected_status like [200, 399], dns needs host, port and query, backup needs status_file, a field of another type is rejected so a mix-up isn't ignored silently 
+- std::map -> list of keys with a value each, here it maps each service type to the fields it may have, so ParseService has one table instead of an if for every type 
+- expected_status -> list of the lowest and highest status that passes, whole numbers from 100 to 599 
 
 ## Scheduler
 - Scheduler -> one thread that works out which checks are due and puts them in a queue 
@@ -276,10 +279,45 @@
 - getaddrinfo -> turns a host name into addresses, the check tries each one because localhost can be both ::1 and 127.0.0.1 
 - Listen backlog -> how many unanswered connections a listener holds, the timeout test fills it so the next connect hangs 
 
+## HTTP check
+- HTTP check -> sends a GET to a URL and passes if the status code is in the expected range within the timeout, 200 to 399 unless set 
+- libcurl -> C library that makes HTTP requests, the check uses it so it doesn't have to speak HTTP by hand 
+- Handle -> libcurl's object for one request, each check makes its own because the 4 workers can't share one 
+- Redirect -> a 3xx answer telling the client to go somewhere else, the check doesn't follow it, so a 302 is judged as 302 
+- Timeout -> covers the whole request, including looking up the name, which libcurl does for free 
+- Error text -> a failure says why, like status 404 expected 200 to 399, a connection error, or timed out after 5s 
+- Fake HTTP server -> a thread in the test that answers every request on localhost with one chosen status and counts them 
+
 ## Check results
 - Check result -> pass or fail, how long it took and an error message, handed to the core with the time it finished 
 - Unchecked service -> one in the config with no result yet, it's listed with no pass or fail, latency or error 
 - Services table -> the second table in dhmctl status, one row per service with type, passed or failed, latency and error, a - means there is no value 
+
+## DNS check
+- DNS check -> asks one DNS server for the A record of a name and passes if it answers properly, host and port say which server, so it can ask Pi-hole itself and not the system resolver 
+- A record -> the DNS record that holds a name's IPv4 address 
+- UDP -> sends single packets with no connection, a DNS question and its answer are one packet each 
+- Query packet -> 12 header bytes (ID, flags, counts), then the name as length-led labels like 7example3com0, then type A and class IN, built by hand in BuildDnsQuery 
+- Query ID -> random number in the header that the answer must repeat, a different one means the answer isn't for our question 
+- Answer code -> the last 4 bits of the flags, 0 is NOERROR and 3 is NXDOMAIN, meaning the name doesn't exist 
+- Pass rule -> matching ID, NOERROR and at least one answer, anything else fails saying which, no reply fails with timed out, and a server whose port is closed fails with Connection refused at once, as the system tells us the packet had nowhere to go 
+- Fake DNS server -> a UDP socket in the test that answers every query with a reply it builds from the query's ID 
+
+## Backup check
+- Backup check -> reads the status file the backup job writes and passes if the last run exited with 0 and finished less than 25 hours ago 
+- Status file -> small JSON like {"finished_at": 1764633600, "exit_code": 0}, finished_at is Unix seconds 
+- Unix seconds -> seconds since 1 January 1970, date +%s prints it, so a shell script can write it with no date parsing 
+- Too old -> exactly 25 hours already fails, 25 hours is the limit and less than it passes 
+- Failures -> say which one it is: file missing, file malformed, exit code N or last run too old 
+
+## Docker Compose
+- Docker Compose -> starts several containers from one file, compose.yaml runs Grafana, Caddy and Pi-hole with docker compose up -d 
+- Container -> a program packed with everything it needs, so it runs the same on the Pi and the laptop 
+- Port mapping -> "8080:80" makes port 80 inside the container answer on port 8080 of the machine, Pi-hole's web page is on 8080 because Caddy has 80 
+- PIHOLE_DNS_PORT -> setting for the machine port of Pi-hole's DNS, 53 on the Pi and 5354 on the laptop where its own resolver already uses 53, set it like PIHOLE_DNS_PORT=5354 docker compose up -d 
+- ${NAME:-default} -> Compose uses the setting NAME, or the default after :- when it isn't set 
+- Volume -> a folder Docker keeps outside the container, so Grafana's and Pi-hole's data survive a restart 
+- Caddyfile -> Caddy's config, the one here answers ok on port 80 so the HTTP check has something to test 
 
 ## Design changes
 - Bad temperature sensor -> temperature is left out instead of dropping the whole report, so CPU, memory and disk still get sent, downside is a broken sensor looks the same as no sensor 
@@ -289,10 +327,11 @@
 - Merged tests -> two report tests ran the same code, so now they're one 
 - now to current -> renamed in the CPU reader, now means the time everywhere else 
 - Report timing -> the agent core now times reports from the time passed in instead of sleep_until and steady_clock, so tests can pick the times 
-- Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet 
+- Clock changes -> if the computer's clock jumps, the core sends one report and starts the schedule again, so it doesn't send a burst or go quiet, for example when the laptop wakes from sleep and its clock jumps forward 
 - SendReport -> moved into GrpcTransport, so the core can use a fake one in tests 
 - Report fixtures -> moved into fixtures.h, the agent core tests need them too 
 - Sender thread -> the core's Tick was split into SampleTick and SendTick, because a send can block for 2s or longer when emptying the buffer 
 - Dropped while sending -> a report is only removed if it's still at the front, as a full buffer may have dropped it during the send, and removing anyway would lose the next one 
 - Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 
 - Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
+- DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 

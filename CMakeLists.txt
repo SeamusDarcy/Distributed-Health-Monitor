@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Protobuf REQUIRED)
 find_package(gRPC CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
+find_package(CURL REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 
 # the system package is preferred, and a pinned copy is downloaded only when it's missing
@@ -41,10 +42,11 @@ target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
         absl::flags absl::flags_parse)
 
 add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp
-        src/collector/scheduler.cpp src/collector/tcp_check.cpp)
+        src/collector/scheduler.cpp src/collector/tcp_check.cpp src/collector/http_check.cpp
+        src/collector/dns_check.cpp src/collector/backup_check.cpp)
 target_link_libraries(dhm-collector-lib
         PUBLIC dhm-proto absl::status absl::statusor absl::time
-        PRIVATE nlohmann_json::nlohmann_json absl::strings absl::time)
+        PRIVATE nlohmann_json::nlohmann_json CURL::libcurl absl::strings absl::time)
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib
@@ -118,3 +120,18 @@ add_executable(tcp_check_test tests/tcp_check_test.cpp)
 target_include_directories(tcp_check_test PRIVATE src)
 target_link_libraries(tcp_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(tcp_check_test PROPERTIES TIMEOUT 10)
+
+add_executable(http_check_test tests/http_check_test.cpp)
+target_include_directories(http_check_test PRIVATE src)
+target_link_libraries(http_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(http_check_test PROPERTIES TIMEOUT 10)
+
+add_executable(dns_check_test tests/dns_check_test.cpp)
+target_include_directories(dns_check_test PRIVATE src)
+target_link_libraries(dns_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(dns_check_test PROPERTIES TIMEOUT 10)
+
+add_executable(backup_check_test tests/backup_check_test.cpp)
+target_include_directories(backup_check_test PRIVATE src)
+target_link_libraries(backup_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(backup_check_test PROPERTIES TIMEOUT 10)

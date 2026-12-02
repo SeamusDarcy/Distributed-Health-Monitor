@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -39,10 +40,24 @@ absl::Status ReadNumber(const nlohmann::json& entry, const std::string& where, c
     return absl::OkStatus();
 }
 
+// the two numbers of expected_status, a missing key leaves the default in place
+absl::Status ReadStatusRange(const nlohmann::json& entry, const std::string& where, Service& service) {
+    const auto it = entry.find("expected_status");
+    if (it == entry.end()) return absl::OkStatus();
+    const auto whole = [](const nlohmann::json& n) { return n.is_number_integer() && n >= 100 && n <= 599; };
+    if (!it->is_array() || it->size() != 2 || !whole((*it)[0]) || !whole((*it)[1]) || (*it)[0] > (*it)[1]) {
+        return BadField(where, "expected_status", "must be [min, max], whole numbers from 100 to 599");
+    }
+    service.min_status = (*it)[0].get<int>();
+    service.max_status = (*it)[1].get<int>();
+    return absl::OkStatus();
+}
+
 absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::string& where) {
     if (!entry.is_object()) return absl::InvalidArgumentError(absl::StrCat(where, ": must be an object"));
     static const std::set<std::string> known = {"name", "type", "host", "port",
-                                                "slo_target", "interval_s", "timeout_s"};
+                                                "slo_target", "interval_s", "timeout_s", "url", "expected_status",
+                                                "query", "status_file"};
     for (const auto& [key, value] : entry.items()) {
         if (!known.contains(key)) return BadField(where, key, "unknown field");
     }
@@ -55,6 +70,10 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     for (const auto& status : {ReadString(entry, where, "name", service.name),
                                ReadString(entry, where, "type", service.type),
                                ReadString(entry, where, "host", service.host),
+                               ReadString(entry, where, "url", service.url),
+                               ReadString(entry, where, "query", service.query),
+                               ReadString(entry, where, "status_file", service.status_file),
+                               ReadStatusRange(entry, where, service),
                                ReadNumber(entry, where, "port", port),
                                ReadNumber(entry, where, "slo_target", slo_target),
                                ReadNumber(entry, where, "interval_s", interval_s),
@@ -63,11 +82,31 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     }
 
     if (!IsValidName(service.name)) return BadField(where, "name", "must be a name of a-z, 0-9 and -");
-    if (service.type != "tcp") return BadField(where, "type", "must be \"tcp\"");
-    if (service.host.empty()) return BadField(where, "host", "required");
-    if (port != static_cast<int>(port) || port < 1 || port > 65535) {
+    // the fields each type may have, and the ones it needs
+    static const std::map<std::string, std::set<std::string>> fields_of_type = {
+        {"tcp", {"host", "port"}},
+        {"http", {"url", "expected_status"}},
+        {"dns", {"host", "port", "query"}},
+        {"backup", {"status_file"}}};
+    const auto type_fields = fields_of_type.find(service.type);
+    if (type_fields == fields_of_type.end()) {
+        return BadField(where, "type", "must be \"tcp\", \"http\", \"dns\" or \"backup\"");
+    }
+    for (const std::string key : {"host", "port", "url", "expected_status", "query", "status_file"}) {
+        if (entry.contains(key) && !type_fields->second.contains(key)) {
+            return BadField(where, key, absl::StrCat("not used by ", service.type));
+        }
+    }
+    if (type_fields->second.contains("host") && service.host.empty()) return BadField(where, "host", "required");
+    if (type_fields->second.contains("port") &&
+        (port != static_cast<int>(port) || port < 1 || port > 65535)) {
         return BadField(where, "port", "required, a whole number from 1 to 65535");
     }
+    if (service.type == "http" && !service.url.starts_with("http://") && !service.url.starts_with("https://")) {
+        return BadField(where, "url", "required, starting with http:// or https://");
+    }
+    if (service.type == "dns" && service.query.empty()) return BadField(where, "query", "required");
+    if (service.type == "backup" && service.status_file.empty()) return BadField(where, "status_file", "required");
     if (slo_target < 0 || slo_target > 100) return BadField(where, "slo_target", "required, from 0 to 100");
     if (interval_s <= 0) return BadField(where, "interval_s", "must be more than 0");
     if (timeout_s <= 0) return BadField(where, "timeout_s", "must be more than 0");

@@ -8,32 +8,9 @@
 #include <unistd.h>
 
 #include "collector/tcp_check.h"
+#include "fixtures.h"
 
 using testing::HasSubstr;
-
-namespace {
-
-// a listening socket on localhost, closed when it goes out of scope
-class Listener {
-public:
-    explicit Listener(int backlog = 5) : fd_(socket(AF_INET, SOCK_STREAM, 0)) {
-        sockaddr_in address{.sin_family = AF_INET, .sin_port = 0};
-        inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-        bind(fd_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-        listen(fd_, backlog);
-        socklen_t size = sizeof(address);
-        getsockname(fd_, reinterpret_cast<sockaddr*>(&address), &size);
-        port_ = ntohs(address.sin_port);
-    }
-    ~Listener() { close(fd_); }
-    int port() const { return port_; }
-
-private:
-    int fd_;
-    int port_ = 0;
-};
-
-}  // namespace
 
 TEST(TcpCheck, PassesWhenSomethingIsListening) {
     Listener listener;

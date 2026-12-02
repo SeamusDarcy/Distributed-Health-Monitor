@@ -100,6 +100,20 @@ TEST(Config, ServiceIntervalAndTimeoutDefault) {
     EXPECT_EQ(config->services[0].timeout, absl::Seconds(5));
 }
 
+TEST(Config, HttpServiceIsReadWithADefaultRange) {
+    const auto config = ParseConfig(R"({"agents": ["pi"], "services": [
+        {"name": "web", "type": "http", "url": "http://localhost/", "slo_target": 99},
+        {"name": "api", "type": "http", "url": "https://pi/api", "slo_target": 99,
+         "expected_status": [200, 204]}]})");
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    EXPECT_EQ(config->services[0].url, "http://localhost/");
+    EXPECT_EQ(config->services[0].min_status, 200);
+    EXPECT_EQ(config->services[0].max_status, 399);
+    EXPECT_EQ(config->services[1].min_status, 200);
+    EXPECT_EQ(config->services[1].max_status, 204);
+}
+
 namespace {
 
 void ExpectBadField(const std::string& json, const std::string& field) {
@@ -155,4 +169,49 @@ TEST(Config, ServiceFieldsMustBeKnownAndTheRightType) {
     ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": 5,
         "port": 22, "slo_target": 99}]})", "services[0].host");
     ExpectBadField(R"({"agents": ["pi"], "services": ["a"]})", "services[0]");
+}
+
+TEST(Config, HttpServiceNeedsAUrl) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+        "slo_target": 99}]})", "services[0].url");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+        "url": "localhost/", "slo_target": 99}]})", "services[0].url");
+}
+
+TEST(Config, HttpStatusRangeMustBeTwoStatusesInOrder) {
+    for (const char* range : {"[200]", "[200, 300, 400]", "[400, 200]", "[99, 200]", "[200, 600]", "[200.5, 300]",
+                              "\"200-399\""}) {
+        ExpectBadField(std::string(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+            "url": "http://pi/", "slo_target": 99, "expected_status": )") + range + "}]}", "expected_status");
+    }
+}
+
+TEST(Config, ServiceMayOnlyHaveTheFieldsOfItsType) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http", "url": "http://pi/",
+        "host": "pi", "slo_target": 99}]})", "services[0].host");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "url": "http://pi/", "slo_target": 99}]})", "services[0].url");
+}
+
+TEST(Config, DnsAndBackupServicesAreReadAndNeedTheirFields) {
+    const auto config = ParseConfig(R"({"agents": ["pi"], "services": [
+        {"name": "dns", "type": "dns", "host": "localhost", "port": 5354, "query": "example.com", "slo_target": 99},
+        {"name": "backup", "type": "backup", "status_file": "/var/lib/dhm/backup.json", "slo_target": 99}]})");
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    EXPECT_EQ(config->services[0].host, "localhost");
+    EXPECT_EQ(config->services[0].port, 5354);
+    EXPECT_EQ(config->services[0].query, "example.com");
+    EXPECT_EQ(config->services[1].status_file, "/var/lib/dhm/backup.json");
+
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "dns", "port": 53,
+        "query": "example.com", "slo_target": 99}]})", "services[0].host");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "dns", "host": "pi",
+        "query": "example.com", "slo_target": 99}]})", "services[0].port");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "dns", "host": "pi",
+        "port": 53, "slo_target": 99}]})", "services[0].query");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "backup",
+        "slo_target": 99}]})", "services[0].status_file");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "backup",
+        "status_file": "x", "host": "pi", "slo_target": 99}]})", "services[0].host");
 }

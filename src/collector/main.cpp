@@ -9,8 +9,11 @@
 #include <absl/log/log.h>
 #include <grpcpp/grpcpp.h>
 
+#include "backup_check.h"
 #include "collector_core.h"
 #include "config.h"
+#include "dns_check.h"
+#include "http_check.h"
 #include "monitor_service.h"
 #include "scheduler.h"
 #include "tcp_check.h"
@@ -53,7 +56,16 @@ int main(int argc, char** argv) {
 
     Scheduler scheduler(
         config->services,
-        [](const Service& service) { return CheckTcp(service.host, service.port, service.timeout); },
+        [](const Service& service) {
+            if (service.type == "http") {
+                return CheckHttp(service.url, service.min_status, service.max_status, service.timeout);
+            }
+            if (service.type == "dns") {
+                return CheckDns(service.host, service.port, service.query, service.timeout);
+            }
+            if (service.type == "backup") return CheckBackup(service.status_file, absl::Now());
+            return CheckTcp(service.host, service.port, service.timeout);
+        },
         [&core](const Service& service, const CheckResult& result, absl::Time at) {
             if (const auto status = core.OnCheckResult(service.name, result, at); !status.ok()) {
                 LOG(ERROR) << status.message();

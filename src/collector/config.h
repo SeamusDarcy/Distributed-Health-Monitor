@@ -10,9 +10,14 @@
 
 struct Service {
     std::string name;
-    std::string type;  // only "tcp" so far
-    std::string host;
-    int port = 0;
+    std::string type;  // "tcp", "http", "dns" or "backup"
+    std::string host;  // tcp and dns, for dns the server to ask
+    int port = 0;      // tcp and dns
+    std::string url;   // http only
+    int min_status = 200;  // http only, the expected status range
+    int max_status = 399;
+    std::string query;  // dns only, the name looked up
+    std::string status_file;  // backup only
     double slo_target = 0;  // percent
     absl::Duration interval = absl::Seconds(30);
     absl::Duration timeout = absl::Seconds(5);
