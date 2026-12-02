@@ -118,6 +118,19 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     return service;
 }
 
+// "24h" or "30d": whole numbers only, as the window is a choice between a test and real use
+absl::StatusOr<absl::Duration> ParseWindow(const nlohmann::json& value) {
+    const std::string text = value.is_string() ? value.get<std::string>() : "";
+    const bool shape_ok = text.size() >= 2 && text.size() <= 6 &&
+        std::all_of(text.begin(), text.end() - 1, [](unsigned char c) { return c >= '0' && c <= '9'; }) &&
+        (text.back() == 'h' || text.back() == 'd');
+    const int count = shape_ok ? std::stoi(text.substr(0, text.size() - 1)) : 0;
+    if (count < 1) {
+        return absl::InvalidArgumentError("slo_window: must be a whole number of hours or days like \"24h\" or \"30d\"");
+    }
+    return count * (text.back() == 'h' ? absl::Hours(1) : absl::Hours(24));
+}
+
 }  // namespace
 
 absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
@@ -127,7 +140,7 @@ absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
         return absl::InvalidArgumentError("the config must be a JSON object");
     }
     for (const auto& [key, value] : json.items()) {
-        if (key != "agents" && key != "services") {
+        if (key != "agents" && key != "services" && key != "slo_window") {
             return absl::InvalidArgumentError(absl::StrCat("unknown field \"", key, "\""));
         }
     }
@@ -141,6 +154,11 @@ absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
     }
 
     Config config;
+    if (const auto window = json.find("slo_window"); window != json.end()) {
+        const auto parsed = ParseWindow(*window);
+        if (!parsed.ok()) return parsed.status();
+        config.slo_window = *parsed;
+    }
     std::set<std::string> seen;
     for (const auto& entry : *agents) {
         const std::string name = entry.is_string() ? entry.get<std::string>() : "";

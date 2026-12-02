@@ -42,7 +42,7 @@ private:
 
     grpc::Status GetStatus(grpc::ServerContext*, const dhm::StatusRequest*,
                            dhm::ClusterStatus* status) override {
-        *status = core_.GetStatus();
+        *status = core_.GetStatus(absl::Now());
         return grpc::Status::OK;
     }
 

@@ -9,6 +9,8 @@
 
 using testing::HasSubstr;
 
+const absl::Time kNow = absl::FromUnixSeconds(1000);
+
 // a report that passes every rule, with no CPU value as on a first sample
 dhm::HealthReport ValidReport() {
     dhm::HealthReport report;
@@ -34,7 +36,7 @@ protected:
     // the status entry of one configured agent
     dhm::AgentStatus Agent(const std::string& name) {
         // kept in a variable, as a loop over a part of a temporary would use it after it's gone
-        const auto status = core.GetStatus();
+        const auto status = core.GetStatus(kNow);
         for (const auto& agent : status.agents()) {
             if (agent.name() == name) {
                 return agent;
@@ -103,7 +105,7 @@ TEST_F(CollectorCoreTest, IntervalMustBeOneSecondToFiveMinutes) {
 }
 
 TEST_F(CollectorCoreTest, AgentNeverHeardFromIsListedWithNothingToShow) {
-    const auto status = core.GetStatus();
+    const auto status = core.GetStatus(kNow);
 
     ASSERT_EQ(status.agents_size(), 2);
     for (const auto& agent : status.agents()) {
@@ -202,7 +204,7 @@ TEST_F(CollectorCoreTest, AgentsAreKeptApart) {
 
 TEST_F(CollectorCoreTest, RejectedReportLeavesTheStatusUnchanged) {
     Report(ValidReport(), 5);
-    const auto before = core.GetStatus().SerializeAsString();
+    const auto before = core.GetStatus(kNow).SerializeAsString();
     auto bad = ValidReport();
     bad.set_seq(2);
     bad.set_mem_used_percent(101);
@@ -212,7 +214,7 @@ TEST_F(CollectorCoreTest, RejectedReportLeavesTheStatusUnchanged) {
     EXPECT_FALSE(Report(bad, 15).ok());
     EXPECT_FALSE(Report(unknown, 15).ok());
 
-    EXPECT_EQ(core.GetStatus().SerializeAsString(), before);
+    EXPECT_EQ(core.GetStatus(kNow).SerializeAsString(), before);
     EXPECT_FALSE(Agent("laptop").has_last_seen_ms());
 }
 
@@ -275,7 +277,7 @@ TEST_F(CollectorCoreTest, ManyThreadsCanReportAndReadAtOnce) {
         });
         threads.emplace_back([this] {
             for (int i = 0; i < 2000; ++i) {
-                core.GetStatus();
+                core.GetStatus(kNow);
             }
         });
     }
@@ -298,7 +300,7 @@ protected:
     CollectorCore core{Config{.agents = {"pi"}, .services = {Tcp("ssh-pi", 99.5), Tcp("web", 99)}}};
 
     dhm::ServiceStatus Find(const std::string& name) {
-        const auto status = core.GetStatus();
+        const auto status = core.GetStatus(kNow);
         for (const auto& service : status.services()) {
             if (service.name() == name) return service;
         }
@@ -308,7 +310,7 @@ protected:
 };
 
 TEST_F(CollectorCoreServicesTest, ServiceNotYetCheckedIsListedWithNoResult) {
-    EXPECT_EQ(core.GetStatus().services_size(), 2);
+    EXPECT_EQ(core.GetStatus(kNow).services_size(), 2);
     const auto service = Find("ssh-pi");
 
     EXPECT_EQ(service.type(), "tcp");
@@ -337,5 +339,86 @@ TEST_F(CollectorCoreServicesTest, ResultForAnUnknownServiceIsRefused) {
     const auto status = core.OnCheckResult("nope", {.passed = true}, absl::FromUnixSeconds(1000));
 
     EXPECT_EQ(status.code(), absl::StatusCode::kNotFound);
-    EXPECT_EQ(core.GetStatus().services_size(), 2);
+    EXPECT_EQ(core.GetStatus(kNow).services_size(), 2);
+}
+
+// a 24h window and one service checked every 5s with a 99% target, so 17280 checks are expected
+// and 172.8 of them may fail
+class CollectorCoreSloTest : public testing::Test {
+public:
+    static Config MakeConfig() {
+        Service service;
+        service.name = "web";
+        service.type = "tcp";
+        service.slo_target = 99;
+        service.interval = absl::Seconds(5);
+        return Config{.agents = {"pi"}, .services = {service}, .slo_window = absl::Hours(24)};
+    }
+
+    void Result(bool passed, absl::Time at) { ASSERT_TRUE(core.OnCheckResult("web", {.passed = passed}, at).ok()); }
+
+    dhm::ServiceStatus Web(absl::Time now) { return core.GetStatus(now).services(0); }
+
+    CollectorCore core{MakeConfig()};
+
+    // the first second of a minute
+    const absl::Time start = absl::FromUnixSeconds(60000);
+};
+
+TEST_F(CollectorCoreSloTest, UptimeIsPassedOverTotalAndUnsetUntilTheFirstResult) {
+    EXPECT_FALSE(Web(start).has_uptime_percent());
+    EXPECT_EQ(Web(start).budget_remaining_percent(), 100);
+
+    for (int i = 0; i < 3; ++i) Result(true, start + absl::Seconds(5 * i));
+    Result(false, start + absl::Seconds(15));
+
+    EXPECT_DOUBLE_EQ(Web(start).uptime_percent(), 75);
+}
+
+TEST_F(CollectorCoreSloTest, BudgetRemainingIsOneMinusFailedOverTheBudgetAndCanGoNegative) {
+    for (int i = 0; i < 12; ++i) Result(false, start + absl::Seconds(5 * i));
+    EXPECT_NEAR(Web(start).budget_remaining_percent(), 93.0556, 0.0001);  // 1 - 12 / 172.8
+
+    for (int i = 0; i < 200; ++i) Result(false, start + absl::Seconds(5 * i));
+    EXPECT_NEAR(Web(start).budget_remaining_percent(), -22.7, 0.1);  // 1 - 212 / 172.8
+}
+
+TEST_F(CollectorCoreSloTest, ABucketLeavesTheWindowAtItsExactStartPlusTheWindow) {
+    Result(false, start + absl::Seconds(10));  // two results in the minute starting at `start`
+    Result(true, start + absl::Seconds(20));
+    Result(true, start + absl::Seconds(70));   // the next minute, so a bucket of its own
+    const absl::Time leaves = start + absl::Hours(24);
+
+    EXPECT_DOUBLE_EQ(Web(leaves - absl::Seconds(1)).uptime_percent(), 200.0 / 3);
+    EXPECT_DOUBLE_EQ(Web(leaves).uptime_percent(), 100);
+
+    core.Tick(leaves + absl::Minutes(1));  // both gone for good, so an earlier time sees nothing
+    EXPECT_FALSE(Web(start + absl::Minutes(5)).has_uptime_percent());
+}
+
+TEST_F(CollectorCoreSloTest, BurnRateCountsOnlyTheLastHourAndIsUnsetWithoutResults) {
+    const absl::Time now = start + absl::Hours(5);
+    Result(false, now - absl::Hours(1));  // starts exactly an hour ago, so it has left the last hour
+    EXPECT_FALSE(Web(now).has_burn_rate_1h());
+    EXPECT_DOUBLE_EQ(Web(now).uptime_percent(), 0);  // but it still counts in the window
+
+    Result(false, now - absl::Minutes(10));
+    Result(true, now - absl::Minutes(5));
+    EXPECT_NEAR(Web(now).burn_rate_1h(), 50, 1e-9);  // a failure ratio of 0.5 over the allowed 0.01
+}
+
+TEST(CollectorCoreSlo, ATargetOf100AllowsNoFailures) {
+    Config config = CollectorCoreSloTest::MakeConfig();
+    config.services[0].slo_target = 100;
+    CollectorCore core(config);
+    const absl::Time start = absl::FromUnixSeconds(60000);
+
+    ASSERT_TRUE(core.OnCheckResult("web", {.passed = true}, start).ok());
+    EXPECT_EQ(core.GetStatus(start).services(0).budget_remaining_percent(), 100);
+    EXPECT_EQ(core.GetStatus(start).services(0).burn_rate_1h(), 0);
+
+    ASSERT_TRUE(core.OnCheckResult("web", {.passed = false}, start + absl::Seconds(5)).ok());
+    EXPECT_EQ(core.GetStatus(start).services(0).budget_remaining_percent(),
+              -std::numeric_limits<double>::infinity());
+    EXPECT_EQ(core.GetStatus(start).services(0).burn_rate_1h(), std::numeric_limits<double>::infinity());
 }

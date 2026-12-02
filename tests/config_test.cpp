@@ -215,3 +215,20 @@ TEST(Config, DnsAndBackupServicesAreReadAndNeedTheirFields) {
     ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "backup",
         "status_file": "x", "host": "pi", "slo_target": 99}]})", "services[0].host");
 }
+
+TEST(Config, SloWindowIsInHoursOrDaysAndDefaultsTo30Days) {
+    const auto none = ParseConfig(R"({"agents": ["pi"]})");
+    const auto hours = ParseConfig(R"({"agents": ["pi"], "slo_window": "24h"})");
+    const auto days = ParseConfig(R"({"agents": ["pi"], "slo_window": "7d"})");
+
+    ASSERT_TRUE(none.ok() && hours.ok() && days.ok());
+    EXPECT_EQ(none->slo_window, absl::Hours(24 * 30));
+    EXPECT_EQ(hours->slo_window, absl::Hours(24));
+    EXPECT_EQ(days->slo_window, absl::Hours(24 * 7));
+}
+
+TEST(Config, SloWindowMustBeAWholeNumberOfHoursOrDays) {
+    for (const char* window : {"\"banana\"", "\"0h\"", "\"24\"", "\"h\"", "\"1.5d\"", "\"-1h\"", "24", "\"9999999h\""}) {
+        ExpectBadField(std::string(R"({"agents": ["pi"], "slo_window": )") + window + "}", "slo_window");
+    }
+}

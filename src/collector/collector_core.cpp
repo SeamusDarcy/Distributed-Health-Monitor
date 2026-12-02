@@ -1,5 +1,7 @@
 #include "collector_core.h"
 
+#include <limits>
+
 #include <absl/strings/str_cat.h>
 
 namespace {
@@ -25,6 +27,21 @@ absl::Status CheckPercent(const char* field, double value) {
         return absl::OkStatus();
     }
     return absl::InvalidArgumentError(absl::StrCat(field, ": ", value, " is outside 0 to 100"));
+}
+
+constexpr absl::Duration kBurnSpan = absl::Hours(1);
+
+std::int64_t MinuteOf(absl::Time t) { return absl::ToUnixSeconds(t) / 60; }
+
+// a bucket counts while it starts after now - span, so one that starts exactly a span ago has left
+bool InSpan(std::int64_t minute, absl::Time now, absl::Duration span) {
+    return absl::FromUnixSeconds(minute * 60) > now - span;
+}
+
+// failed / allowed, where allowed is 0 for a 100% target: any failure is then infinite
+double Over(double failed, double allowed) {
+    if (failed == 0) return 0;
+    return allowed > 0 ? failed / allowed : std::numeric_limits<double>::infinity();
 }
 
 }  // namespace
@@ -90,7 +107,10 @@ absl::Status CollectorCore::OnCheckResult(const std::string& service, const Chec
     if (found == services_.end()) {
         return absl::NotFoundError(absl::StrCat("unknown service \"", service, "\""));
     }
-    found->second.last = result;
+    ServiceState& service_state = found->second;
+    service_state.last = result;
+    SloBucket& bucket = service_state.buckets[MinuteOf(at)];
+    ++(result.passed ? bucket.passed : bucket.failed);
     return absl::OkStatus();
 }
 
@@ -104,9 +124,36 @@ void CollectorCore::Tick(absl::Time now) {
             agent.state = dhm::AGENT_STATE_DOWN;
         }
     }
+    for (auto& [name, service] : services_) {
+        DropOldBuckets(service, now);
+    }
 }
 
-dhm::ClusterStatus CollectorCore::GetStatus() const {
+void CollectorCore::DropOldBuckets(ServiceState& service, absl::Time now) {
+    std::erase_if(service.buckets, [&](const auto& bucket) { return !InSpan(bucket.first, now, slo_window_); });
+}
+
+void CollectorCore::FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const {
+    int passed = 0, failed = 0, hour_passed = 0, hour_failed = 0;
+    for (const auto& [minute, bucket] : service.buckets) {
+        if (!InSpan(minute, now, slo_window_)) continue;
+        passed += bucket.passed;
+        failed += bucket.failed;
+        if (InSpan(minute, now, kBurnSpan)) {
+            hour_passed += bucket.passed;
+            hour_failed += bucket.failed;
+        }
+    }
+    const double allowed = 1 - service.config.slo_target / 100;
+    const double expected_checks = absl::FDivDuration(slo_window_, service.config.interval);
+    if (passed + failed > 0) entry.set_uptime_percent(100.0 * passed / (passed + failed));
+    entry.set_budget_remaining_percent(100 * (1 - Over(failed, allowed * expected_checks)));
+    if (hour_passed + hour_failed > 0) {
+        entry.set_burn_rate_1h(Over(static_cast<double>(hour_failed) / (hour_passed + hour_failed), allowed));
+    }
+}
+
+dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {
     dhm::ClusterStatus status;
     const std::lock_guard lock(mutex_);
     for (const auto& [name, agent] : agents_) {
@@ -123,6 +170,7 @@ dhm::ClusterStatus CollectorCore::GetStatus() const {
         entry->set_name(name);
         entry->set_type(service.config.type);
         entry->set_slo_target_percent(service.config.slo_target);
+        FillSlo(service, now, *entry);
         if (service.last) {
             entry->set_last_check_passed(service.last->passed);
             entry->set_last_latency_ms(absl::ToInt64Milliseconds(service.last->latency));

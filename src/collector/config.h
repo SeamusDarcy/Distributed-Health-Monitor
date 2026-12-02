@@ -26,6 +26,7 @@ struct Service {
 struct Config {
     std::vector<std::string> agents;
     std::vector<Service> services;
+    absl::Duration slo_window = absl::Hours(24 * 30);  // how far back uptime and the error budget count
 };
 
 // checks every rule before returning anything, so a bad file never gives half a config;

@@ -14,6 +14,7 @@
 - Retry wait -> now starts after a send has failed instead of when it began, because a frozen collector takes 2s to fail, which used up the short waits so retries had no pause 
 - Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
 - DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
+- GetStatus time -> GetStatus now takes the time, because uptime, budget and burn rate depend on which buckets are still inside the window, so tests can pick it 
 
 ## Compose security
 - Open resolver -> a DNS server that answers anyone who asks, including the internet, which can be abused to attack others, Pi-hole listens on all interfaces so the other machines on the LAN can use it 
@@ -214,7 +215,7 @@
 - std::function -> variable that holds a function, the fake transport uses it to run something in the middle of a send 
 
 ## Config
-- Config -> JSON file the collector reads when it starts, it lists the agents that are allowed to report and the services to check 
+- Config -> JSON file the collector reads when it starts, it lists the agents that are allowed to report, the services to check and the SLO window 
 - JSON -> text format for data, like {"agents": ["pi", "laptop"]}, made of objects in {}, lists in [] and strings in "" 
 - nlohmann/json -> library that reads JSON, one header file and no other setup 
 - FetchContent -> CMake downloads a library while configuring, used only because the system package isn't installed 
@@ -269,6 +270,7 @@
 ## dhmctl
 - dhmctl -> a small command-line program that asks the collector for its status and prints it, run as dhmctl status 
 - Status table -> one row per agent with name, last seen, CPU, memory, disk and temperature, a - means there is no value 
+- Services columns -> the services table also shows UPTIME, TARGET, BUDGET and BURN, see the SLO numbers section 
 - Last seen -> how long ago the collector got the agent's last report, worked out from the time passed in so tests can pick it 
 - Deadline -> how long dhmctl waits for the collector before giving up, so a down collector gives an error instead of a hang 
 - Exit code -> 0 means it worked and 1 means it didn't, so scripts can tell 
@@ -345,3 +347,14 @@
 - Volume -> a folder Docker keeps outside the container, so Grafana's and Pi-hole's data survive a restart 
 - Caddyfile -> Caddy's config, the one here answers ok on port 80 so the HTTP check has something to test 
 
+## SLO numbers
+- SLO window -> how far back uptime and the error budget count, slo_window in the config as "24h" or "30d", 30 days unless set, anything else stops the collector naming the field 
+- Bucket -> counts of passed and failed checks for one service in one minute, the collector keeps these instead of every result so memory stays small 
+- Leaving the window -> a bucket counts while it starts after now minus the window, so one that starts exactly a window ago is already out, and old buckets are deleted on every Tick 
+- Uptime -> passed divided by total over the window, shown as a percent, and a - until the first result 
+- Expected checks -> window divided by the service's interval, 24h at 5s is 17280 
+- Error budget -> how many checks may fail, (1 - target) times the expected checks, 1% of 17280 is 172.8 
+- Budget remaining -> 1 minus failed divided by the budget, shown as a percent, it goes negative once the budget is used up 
+- Burn rate -> failure ratio of the last hour divided by (1 - target), 1.0 means failing exactly as fast as the target allows and 10 means ten times faster, a - means no results in the last hour 
+- 100% target -> the budget is 0, so any failure shows -inf% budget and an infinite burn rate 
+- std::erase_if -> deletes every item of a list or map that passes a test, used to drop old buckets 

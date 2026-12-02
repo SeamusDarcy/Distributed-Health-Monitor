@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -22,6 +23,7 @@ public:
         for (const auto& service : config.services) {
             services_[service.name].config = service;
         }
+        slo_window_ = config.slo_window;
     }
 
     // `received` is when the collector got the report. InvalidArgument, with the reason,
@@ -31,10 +33,12 @@ public:
     // NotFound when the service isn't in the config. `at` is when the check finished
     absl::Status OnCheckResult(const std::string& service, const CheckResult& result, absl::Time at);
 
-    // moves agents that have gone quiet to DOWN, called about once a second with the time now
+    // moves agents that have gone quiet to DOWN and drops SLO buckets that left the window,
+    // called about once a second with the time now
     void Tick(absl::Time now);
 
-    dhm::ClusterStatus GetStatus() const;
+    // `now` is the time the SLO numbers are worked out for
+    dhm::ClusterStatus GetStatus(absl::Time now) const;
 
 private:
     struct Agent {
@@ -44,14 +48,24 @@ private:
         int on_time_streak = 0;  // on-time reports in a row since the agent went DOWN
     };
 
+    // the results of one service in one minute
+    struct SloBucket {
+        int passed = 0;
+        int failed = 0;
+    };
+
     struct ServiceState {
         Service config;
         std::optional<CheckResult> last;  // none until the first check finishes
+        std::map<std::int64_t, SloBucket> buckets;  // by minute since the Unix epoch
     };
 
+    void DropOldBuckets(ServiceState& service, absl::Time now);
+    void FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const;
     absl::Status Validate(const dhm::HealthReport& report) const;
 
-    mutable std::mutex mutex_;  // guards agents_, as gRPC calls in on several threads
+    mutable std::mutex mutex_;  // guards agents_ and services_, as gRPC calls in on several threads
     std::map<std::string, Agent> agents_;  // every configured agent, whether heard from or not
     std::map<std::string, ServiceState> services_;  // every configured service, checked or not
+    absl::Duration slo_window_;
 };

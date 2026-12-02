@@ -65,22 +65,32 @@ TEST(StatusTable, ListsServicesUnderTheAgents) {
     passed->set_type("tcp");
     passed->set_last_check_passed(true);
     passed->set_last_latency_ms(12);
+    passed->set_uptime_percent(99.95);
+    passed->set_slo_target_percent(99);
+    passed->set_budget_remaining_percent(93.06);
+    passed->set_burn_rate_1h(0.4);
     auto* failed = status.add_services();
     failed->set_name("closed-port");
     failed->set_type("tcp");
     failed->set_last_check_passed(false);
     failed->set_last_latency_ms(1);
     failed->set_last_error("Connection refused");
+    failed->set_uptime_percent(0);
+    failed->set_slo_target_percent(99.5);
+    failed->set_budget_remaining_percent(-22.7);
+    failed->set_burn_rate_1h(100);
     auto* unchecked = status.add_services();
     unchecked->set_name("new");
     unchecked->set_type("tcp");
+    unchecked->set_slo_target_percent(99);
+    unchecked->set_budget_remaining_percent(100);
 
     EXPECT_EQ(FormatStatusTable(status, kNow),
               "NAME  STATE  LAST SEEN  CPU   MEM    DISK   TEMP\n"
               "pi    UP     3s ago     6.1%  40.1%  79.8%  20.0C\n"
               "\n"
-              "NAME         TYPE  RESULT  LATENCY  ERROR\n"
-              "web-local    tcp   passed  12ms     -\n"
-              "closed-port  tcp   failed  1ms      Connection refused\n"
-              "new          tcp   -       -        -\n");
+              "NAME         TYPE  RESULT  LATENCY  UPTIME  TARGET  BUDGET  BURN   ERROR\n"
+              "web-local    tcp   passed  12ms     100.0%  99.0%   93.1%   0.4    -\n"
+              "closed-port  tcp   failed  1ms      0.0%    99.5%   -22.7%  100.0  Connection refused\n"
+              "new          tcp   -       -        -       99.0%   100.0%  -      -\n");
 }
