@@ -162,5 +162,7 @@ gtest_discover_tests(ntfy_sender_test PROPERTIES TIMEOUT 20)
 
 add_executable(metrics_test tests/metrics_test.cpp)
 target_include_directories(metrics_test PRIVATE src)
+target_compile_definitions(metrics_test PRIVATE
+    DASHBOARD_PATH="${CMAKE_SOURCE_DIR}/docker/grafana/dashboards/health.json")
 target_link_libraries(metrics_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(metrics_test)

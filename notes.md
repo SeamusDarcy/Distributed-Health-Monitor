@@ -16,6 +16,7 @@
 - DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
 - GetStatus time -> GetStatus now takes the time, because uptime, budget and burn rate depend on which buckets are still inside the window, so tests can pick it 
 - Fast burn rounding -> a tiny margin is allowed on the fast burn line, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
+- Uptime table -> both queries are now max by (service), because on the laptop the Target column showed empty, as each metric's own name kept its numbers on separate rows from the other's 
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -24,8 +25,8 @@
 - Choice for Pi-hole -> leave it open to the LAN and keep port 53 off the internet, as the only safe fix that still works for the other machines is binding to the Pi's LAN address, which is an extra setting to keep up to date 
 - Must stay true for Pi-hole -> the router has no port forward for 53 (UDP or TCP) or 8080, everything on the LAN is trusted, and the Pi has no way in from outside over IPv6 
 - Default Grafana login -> a fresh Grafana accepts admin with the password admin until someone changes it, so anyone on the LAN could sign in 
-- Choice for Grafana -> the password is set in ticket 14 where Grafana is set up, from an untracked .env file with GF_SECURITY_ADMIN_PASSWORD, so it is done once and never committed 
-- Must be done for Grafana -> keep .env out of git, and don't run Grafana on the Pi or on a network others use before the password is set 
+- Choice for Grafana -> the password is set from an untracked .env file with GF_SECURITY_ADMIN_PASSWORD, so it is done once and never committed 
+- Must be done for Grafana -> keep .env out of git, and don't run Grafana on the Pi or on a network others use with a volume made before the password was set 
 
 # Notes
 
@@ -427,3 +428,15 @@
 - Target -> a page Prometheus is told to scrape, localhost:9090/targets shows whether it's UP 
 - prometheus.yml -> its settings file in docker/, naming the collector as the only target 
 - host.docker.internal -> name a container uses to reach the machine it runs on, where the collector is 
+
+## Grafana
+- Grafana -> web page on port 3000 that draws graphs from Prometheus's history 
+- Data source -> where Grafana gets its numbers from, here Prometheus at http://prometheus:9090, the name containers use for each other 
+- Dashboard -> one screen of panels, ours is docker/grafana/dashboards/health.json and opens as the home page 
+- Panel -> one box on the dashboard, with its own query 
+- PromQL -> Prometheus's query language, like dhm_incident_open == 1 for only the open incidents 
+- Provisioning -> Grafana reads the data source and dashboard from files in the repo at start, so there's nothing to click and a deleted volume loses nothing 
+- Value mapping -> shows a number as a word and color, like 0 as FAILING in red 
+- .env -> file Compose reads settings from, kept out of git, it holds GF_SECURITY_ADMIN_PASSWORD, the password for the admin user, and Compose refuses to run without it 
+- First start only -> Grafana saves the admin password in its volume when the volume is new, so changing .env later doesn't change it 
+- Dashboard test -> reads the dashboard file and checks every query in it uses a metric the collector exports, so a misspelled metric name can't leave a panel empty 

@@ -1,3 +1,6 @@
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -116,5 +119,23 @@ TEST_F(MetricsTest, CheckDurationIsAHistogramByServiceAndType) {
           "dhm_check_duration_seconds_bucket{service=\"web\",type=\"http\",le=\"0.025\"} 1\n",
           "dhm_check_duration_seconds_bucket{service=\"web\",type=\"http\",le=\"2.5\"} 2\n"}) {
         EXPECT_THAT(Text(), HasSubstr(line));
+    }
+}
+
+TEST_F(MetricsTest, TheDashboardOnlyQueriesExportedMetrics) {
+    std::ostringstream file;
+    file << std::ifstream(DASHBOARD_PATH).rdbuf();
+    const std::string dashboard = file.str();
+    const std::string text = Text();
+    const std::regex query("\"expr\": \"([^\"]*)\"");
+    const std::regex name("dhm_[a-z0-9_]+");
+
+    std::sregex_iterator expr(dashboard.begin(), dashboard.end(), query);
+    ASSERT_NE(expr, std::sregex_iterator());
+    for (; expr != std::sregex_iterator(); ++expr) {
+        const std::string promql = (*expr)[1];
+        std::smatch metric;
+        ASSERT_TRUE(std::regex_search(promql, metric, name)) << promql;
+        EXPECT_THAT(text, HasSubstr("# TYPE " + metric.str() + " "));
     }
 }
