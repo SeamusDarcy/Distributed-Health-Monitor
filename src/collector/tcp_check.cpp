@@ -1,5 +1,6 @@
 #include "tcp_check.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 
@@ -57,7 +58,9 @@ CheckResult CheckTcp(const std::string& host, int port, absl::Duration timeout) 
 
     // a name like localhost can give several addresses, and the first may not be the one listening
     for (const addrinfo* address = addresses; address != nullptr; address = address->ai_next) {
-        result.error = TryConnect(*address, timeout - (absl::Now() - start));
+        // never negative, as poll would wait forever on that
+        const absl::Duration remaining = std::max(absl::ZeroDuration(), timeout - (absl::Now() - start));
+        result.error = TryConnect(*address, remaining);
         if (result.error.empty()) {
             result.passed = true;
             break;

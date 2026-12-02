@@ -56,3 +56,31 @@ TEST(StatusTable, LongAgesShowMinutes) {
 
     EXPECT_NE(FormatStatusTable(status, kNow).find("2m5s ago"), std::string::npos);
 }
+
+TEST(StatusTable, ListsServicesUnderTheAgents) {
+    dhm::ClusterStatus status;
+    SetReport(AddAgent(status, "pi"), 3);
+    auto* passed = status.add_services();
+    passed->set_name("web-local");
+    passed->set_type("tcp");
+    passed->set_last_check_passed(true);
+    passed->set_last_latency_ms(12);
+    auto* failed = status.add_services();
+    failed->set_name("closed-port");
+    failed->set_type("tcp");
+    failed->set_last_check_passed(false);
+    failed->set_last_latency_ms(1);
+    failed->set_last_error("Connection refused");
+    auto* unchecked = status.add_services();
+    unchecked->set_name("new");
+    unchecked->set_type("tcp");
+
+    EXPECT_EQ(FormatStatusTable(status, kNow),
+              "NAME  STATE  LAST SEEN  CPU   MEM    DISK   TEMP\n"
+              "pi    UP     3s ago     6.1%  40.1%  79.8%  20.0C\n"
+              "\n"
+              "NAME         TYPE  RESULT  LATENCY  ERROR\n"
+              "web-local    tcp   passed  12ms     -\n"
+              "closed-port  tcp   failed  1ms      Connection refused\n"
+              "new          tcp   -       -        -\n");
+}

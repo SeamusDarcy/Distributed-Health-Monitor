@@ -55,7 +55,9 @@ int main(int argc, char** argv) {
         config->services,
         [](const Service& service) { return CheckTcp(service.host, service.port, service.timeout); },
         [&core](const Service& service, const CheckResult& result, absl::Time at) {
-            core.OnCheckResult(service.name, result, at).IgnoreError();
+            if (const auto status = core.OnCheckResult(service.name, result, at); !status.ok()) {
+                LOG(ERROR) << status.message();
+            }
         });
 
     // checks once a second for agents that have gone quiet

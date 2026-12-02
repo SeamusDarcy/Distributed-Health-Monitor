@@ -33,22 +33,7 @@ std::string Value(bool present, double value, const char* unit) {
     return present ? absl::StrFormat("%.1f%s", value, unit) : "-";
 }
 
-}  // namespace
-
-std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) {
-    std::vector<std::vector<std::string>> rows = {
-        {"NAME", "STATE", "LAST SEEN", "CPU", "MEM", "DISK", "TEMP"}};
-    for (const auto& agent : status.agents()) {
-        const auto& report = agent.latest_report();
-        // a silent agent has no report, so its numbers show as -
-        const bool heard = agent.has_last_seen_ms();
-        rows.push_back({agent.name(), State(agent.state()), LastSeen(agent, now),
-                        Value(report.has_cpu_percent(), report.cpu_percent(), "%"),
-                        Value(heard, report.mem_used_percent(), "%"),
-                        Value(heard, report.disk_used_percent(), "%"),
-                        Value(report.has_temperature_c(), report.temperature_c(), "C")});
-    }
-
+std::string FormatTable(const std::vector<std::vector<std::string>>& rows) {
     std::vector<size_t> widths(rows[0].size(), 0);
     for (const auto& row : rows) {
         for (size_t i = 0; i < row.size(); ++i) {
@@ -63,6 +48,39 @@ std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) 
         }
         // the last column's padding would only leave spaces at the end of the line
         table += absl::StrCat(absl::StripTrailingAsciiWhitespace(line), "\n");
+    }
+    return table;
+}
+
+}  // namespace
+
+std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) {
+    std::vector<std::vector<std::string>> agents = {
+        {"NAME", "STATE", "LAST SEEN", "CPU", "MEM", "DISK", "TEMP"}};
+    for (const auto& agent : status.agents()) {
+        const auto& report = agent.latest_report();
+        // a silent agent has no report, so its numbers show as -
+        const bool heard = agent.has_last_seen_ms();
+        agents.push_back({agent.name(), State(agent.state()), LastSeen(agent, now),
+                          Value(report.has_cpu_percent(), report.cpu_percent(), "%"),
+                          Value(heard, report.mem_used_percent(), "%"),
+                          Value(heard, report.disk_used_percent(), "%"),
+                          Value(report.has_temperature_c(), report.temperature_c(), "C")});
+    }
+    std::string table = FormatTable(agents);
+
+    if (status.services_size() > 0) {
+        std::vector<std::vector<std::string>> services = {
+            {"NAME", "TYPE", "RESULT", "LATENCY", "ERROR"}};
+        for (const auto& service : status.services()) {
+            const bool checked = service.has_last_check_passed();
+            services.push_back(
+                {service.name(), service.type(),
+                 checked ? (service.last_check_passed() ? "passed" : "failed") : "-",
+                 checked ? absl::StrCat(service.last_latency_ms(), "ms") : "-",
+                 service.last_error().empty() ? "-" : service.last_error()});
+        }
+        absl::StrAppend(&table, "\n", FormatTable(services));
     }
     return table;
 }
