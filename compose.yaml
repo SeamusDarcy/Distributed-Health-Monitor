@@ -29,7 +29,20 @@ services:
     volumes:
       - pihole-data:/etc/pihole
 
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    # the collector runs on the machine itself, not in a container
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
 volumes:
+  prometheus-data:
   grafana-data:
   caddy-data:
   pihole-data:

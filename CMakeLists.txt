@@ -18,6 +18,19 @@ if(NOT nlohmann_json_FOUND)
     FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
+find_package(prometheus-cpp CONFIG QUIET)
+if(NOT prometheus-cpp_FOUND)
+    include(FetchContent)
+    # only the core and pull libraries are needed
+    set(ENABLE_PUSH OFF)
+    set(ENABLE_COMPRESSION OFF)
+    set(ENABLE_TESTING OFF)
+    set(GENERATE_PKGCONFIG OFF)
+    FetchContent_Declare(prometheus-cpp
+            URL https://github.com/jupp0r/prometheus-cpp/releases/download/v1.3.0/prometheus-cpp-with-submodules.tar.gz)
+    FetchContent_MakeAvailable(prometheus-cpp)
+endif()
+
 add_library(dhm-proto proto/monitor.proto)
 target_link_libraries(dhm-proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
 
@@ -44,13 +57,13 @@ target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
 add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp
         src/collector/scheduler.cpp src/collector/tcp_check.cpp src/collector/http_check.cpp
         src/collector/dns_check.cpp src/collector/backup_check.cpp
-        src/collector/incident_tracker.cpp src/collector/ntfy_sender.cpp)
+        src/collector/incident_tracker.cpp src/collector/ntfy_sender.cpp src/collector/metrics.cpp)
 target_link_libraries(dhm-collector-lib
-        PUBLIC dhm-proto absl::status absl::statusor absl::time
+        PUBLIC dhm-proto absl::status absl::statusor absl::time prometheus-cpp::core
         PRIVATE nlohmann_json::nlohmann_json CURL::libcurl absl::strings absl::time absl::log)
 
 add_executable(dhm-collector src/collector/main.cpp)
-target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib
+target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib prometheus-cpp::pull
         absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize absl::strings)
 
 add_library(dhm-ctl-lib src/ctl/status_table.cpp)
@@ -146,3 +159,8 @@ add_executable(ntfy_sender_test tests/ntfy_sender_test.cpp)
 target_include_directories(ntfy_sender_test PRIVATE src)
 target_link_libraries(ntfy_sender_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(ntfy_sender_test PROPERTIES TIMEOUT 20)
+
+add_executable(metrics_test tests/metrics_test.cpp)
+target_include_directories(metrics_test PRIVATE src)
+target_link_libraries(metrics_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(metrics_test)

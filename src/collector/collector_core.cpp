@@ -33,13 +33,8 @@ bool IsLateOrDuplicate(std::uint64_t seq, std::uint64_t latest) {
     return seq != 1 && seq <= latest && latest - seq < kRestartDrop;
 }
 
-absl::Status CheckPercent(const char* field, double value) {
-    // written so that NaN fails too
-    if (value >= 0 && value <= 100) {
-        return absl::OkStatus();
-    }
-    return absl::InvalidArgumentError(absl::StrCat(field, ": ", value, " is outside 0 to 100"));
-}
+// written so that NaN fails too
+bool IsPercent(double value) { return value >= 0 && value <= 100; }
 
 constexpr absl::Duration kBurnSpan = absl::Hours(1);
 
@@ -58,39 +53,40 @@ double Over(double failed, double allowed) {
 
 }  // namespace
 
-absl::Status CollectorCore::Validate(const dhm::HealthReport& report) const {
+std::optional<CollectorCore::Rejection> CollectorCore::Validate(
+    const dhm::HealthReport& report) const {
     if (report.agent_name().empty()) {
-        return absl::InvalidArgumentError("agent_name: must not be empty");
+        return Rejection{"empty_name", "agent_name: must not be empty"};
     }
     // the names never change after the start, so no lock is needed here
     if (!agents_.contains(report.agent_name())) {
-        return absl::InvalidArgumentError(
-            absl::StrCat("agent_name: unknown agent \"", report.agent_name(), "\""));
+        return Rejection{"unknown_agent", absl::StrCat("agent_name: unknown agent \"",
+                                                       report.agent_name(), "\"")};
     }
-    if (report.has_cpu_percent()) {
-        if (auto status = CheckPercent("cpu_percent", report.cpu_percent()); !status.ok()) {
-            return status;
+    const std::pair<const char*, double> percents[] = {
+        // an unset CPU value is checked as 0, which passes
+        {"cpu_percent", report.cpu_percent()},
+        {"mem_used_percent", report.mem_used_percent()},
+        {"disk_used_percent", report.disk_used_percent()}};
+    for (const auto& [field, value] : percents) {
+        if (!IsPercent(value)) {
+            return Rejection{field, absl::StrCat(field, ": ", value, " is outside 0 to 100")};
         }
     }
-    if (auto status = CheckPercent("mem_used_percent", report.mem_used_percent()); !status.ok()) {
-        return status;
-    }
-    if (auto status = CheckPercent("disk_used_percent", report.disk_used_percent());
-        !status.ok()) {
-        return status;
-    }
     if (report.interval_ms() < kMinIntervalMs || report.interval_ms() > kMaxIntervalMs) {
-        return absl::InvalidArgumentError(absl::StrCat(
-            "interval_ms: ", report.interval_ms(), " is outside ", kMinIntervalMs, " to ",
-            kMaxIntervalMs));
+        return Rejection{"interval_ms",
+                         absl::StrCat("interval_ms: ", report.interval_ms(), " is outside ",
+                                      kMinIntervalMs, " to ", kMaxIntervalMs)};
     }
-    return absl::OkStatus();
+    return std::nullopt;
 }
 
 absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time received) {
-    // nothing is changed before the report has passed every check
-    if (const auto status = Validate(report); !status.ok()) {
-        return status;
+    // nothing but the rejection count changes before the report has passed every check
+    if (const auto rejection = Validate(report)) {
+        const std::lock_guard lock(mutex_);
+        ++rejected_[rejection->reason];
+        return absl::InvalidArgumentError(rejection->message);
     }
     const std::lock_guard lock(mutex_);
     Agent& agent = agents_.at(report.agent_name());
@@ -125,6 +121,7 @@ absl::Status CollectorCore::OnCheckResult(const std::string& service, const Chec
     }
     ServiceState& service_state = found->second;
     service_state.last = result;
+    service_state.durations.Observe(absl::ToDoubleSeconds(result.latency));
     SloBucket& bucket = service_state.buckets[MinuteOf(at)];
     ++(result.passed ? bucket.passed : bucket.failed);
     Notify(incidents_.OnResult(service, result.passed, result.error, at));
@@ -152,7 +149,7 @@ void CollectorCore::Tick(absl::Time now) {
 }
 
 void CollectorCore::CheckDisk(const dhm::HealthReport& report, absl::Time at) {
-    const std::string subject = report.agent_name() + " disk";
+    const std::string subject = DiskSubject(report.agent_name());
     const double used = report.disk_used_percent();
     const double limit = incidents_.IsOpen(subject) ? kDiskClearPercent : kDiskFullPercent;
     Notify(incidents_.OnResult(subject, used < limit,
@@ -160,7 +157,7 @@ void CollectorCore::CheckDisk(const dhm::HealthReport& report, absl::Time at) {
 }
 
 void CollectorCore::CheckFastBurn(const ServiceState& service, absl::Time now) {
-    const std::string subject = service.config.name + " fast burn";
+    const std::string subject = FastBurnSubject(service.config.name);
     const int failed = Count(service, now, kBurnSpan).failed;
     const double budget = Budget(service);
     // a 100% target has no budget, so any failure is a fast burn, but none is not

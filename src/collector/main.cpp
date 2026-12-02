@@ -9,7 +9,9 @@
 #include <absl/log/globals.h>
 #include <absl/log/initialize.h>
 #include <absl/log/log.h>
+#include <absl/strings/str_cat.h>
 #include <grpcpp/grpcpp.h>
+#include <prometheus/exposer.h>
 
 #include "backup_check.h"
 #include "collector_core.h"
@@ -24,6 +26,23 @@
 ABSL_FLAG(std::string, config, "", "JSON config file with the agents");
 ABSL_FLAG(std::string, slo_file, "slo.json", "file the SLO history is saved to and loaded from");
 ABSL_FLAG(std::string, listen, "0.0.0.0:50051", "address to serve gRPC on");
+ABSL_FLAG(int, metrics_port, 9400, "port to serve Prometheus metrics on");
+
+namespace {
+
+// hands the core's numbers to prometheus-cpp each time the endpoint is scraped
+class CoreMetrics final : public prometheus::Collectable {
+public:
+    explicit CoreMetrics(const CollectorCore& core) : core_(core) {}
+    std::vector<prometheus::MetricFamily> Collect() const override {
+        return core_.Metrics(absl::Now());
+    }
+
+private:
+    const CollectorCore& core_;
+};
+
+}  // namespace
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
@@ -75,6 +94,19 @@ int main(int argc, char** argv) {
         return 1;
     }
     LOG(INFO) << "listening on " << address;
+
+    const int metrics_port = absl::GetFlag(FLAGS_metrics_port);
+    const auto metrics = std::make_shared<CoreMetrics>(core);
+    std::unique_ptr<prometheus::Exposer> exposer;
+    // the library reports a port it can't use by throwing
+    try {
+        exposer = std::make_unique<prometheus::Exposer>(absl::StrCat("0.0.0.0:", metrics_port));
+    } catch (const std::exception& error) {
+        LOG(ERROR) << "could not serve metrics on port " << metrics_port << ": " << error.what();
+        return 1;
+    }
+    exposer->RegisterCollectable(metrics);
+    LOG(INFO) << "serving metrics on port " << metrics_port;
 
     auto scheduler = std::make_unique<Scheduler>(
         config->services,

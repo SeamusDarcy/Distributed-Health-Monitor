@@ -5,9 +5,12 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <absl/status/status.h>
 #include <absl/time/time.h>
+#include <prometheus/histogram.h>
+#include <prometheus/metric_family.h>
 
 #include "alert.h"
 #include "check.h"
@@ -44,6 +47,9 @@ public:
     // `now` is the time the SLO numbers are worked out for
     dhm::ClusterStatus GetStatus(absl::Time now) const;
 
+    // everything the metrics endpoint serves, with `now` as for GetStatus
+    std::vector<prometheus::MetricFamily> Metrics(absl::Time now) const;
+
     // writes the SLO buckets to a temporary file and renames it over `path`, so a crash
     // mid-save leaves the old file whole
     absl::Status SaveSlo(const std::string& path) const;
@@ -71,8 +77,19 @@ private:
         Service config;
         std::optional<CheckResult> last;  // none until the first check finishes
         std::map<std::int64_t, SloBucket> buckets;  // by minute since the Unix epoch
+        // seconds each check took, in buckets from 5ms to 10s
+        prometheus::Histogram durations{prometheus::Histogram::BucketBoundaries{
+            0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}};
     };
 
+    struct Rejection {
+        std::string reason;  // a fixed word, counted in the metrics
+        std::string message;
+    };
+
+    // incident subjects, shared by the alerts and the metrics
+    static std::string DiskSubject(const std::string& agent) { return agent + " disk"; }
+    static std::string FastBurnSubject(const std::string& service) { return service + " fast burn"; }
     // the results in the buckets still inside `span`
     static SloBucket Count(const ServiceState& service, absl::Time now, absl::Duration span);
     // how many checks the service may fail in one window
@@ -85,12 +102,16 @@ private:
     void Notify(const std::optional<Alert>& alert) const;
     void DropOldBuckets(ServiceState& service, absl::Time now);
     void FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const;
-    absl::Status Validate(const dhm::HealthReport& report) const;
+    std::optional<Rejection> Validate(const dhm::HealthReport& report) const;
 
     mutable std::mutex mutex_;  // guards agents_ and services_, as gRPC calls in on several threads
     std::map<std::string, Agent> agents_;  // every configured agent, whether heard from or not
     std::map<std::string, ServiceState> services_;  // every configured service, checked or not
     IncidentTracker incidents_;  // guarded by mutex_
+    // by reason, guarded by mutex_. Every reason starts at 0, so each is exported from the start
+    std::map<std::string, int> rejected_{{"empty_name", 0},        {"unknown_agent", 0},
+                                         {"cpu_percent", 0},       {"mem_used_percent", 0},
+                                         {"disk_used_percent", 0}, {"interval_ms", 0}};
     Notifier* const notifier_;   // called with mutex_ held, so Send must only queue
     absl::Duration slo_window_;
 };

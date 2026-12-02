@@ -18,6 +18,7 @@
 - Fast burn rounding -> a tiny margin is allowed on the fast burn line, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
 
 ## Compose security
+- Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
 - Open resolver -> a DNS server that answers anyone who asks, including the internet, which can be abused to attack others, Pi-hole listens on all interfaces so the other machines on the LAN can use it 
 - Listening mode ALL -> Pi-hole setting FTLCONF_dns_listeningMode that answers on every interface, kept because LOCAL would stop the laptop and desktop using the Pi 
 - Choice for Pi-hole -> leave it open to the LAN and keep port 53 off the internet, as the only safe fix that still works for the other machines is binding to the Pi's LAN address, which is an extra setting to keep up to date 
@@ -234,7 +235,7 @@
 - MonitorService -> now only passes each report to the core and turns the answer into a gRPC reply 
 - Malformed -> a report that breaks a rule, like an empty name, a percentage outside 0 to 100 or an interval outside 1s to 5m 
 - INVALID_ARGUMENT -> gRPC error for a request that is wrong, the agent sees it and the collector carries on 
-- Rejected -> the collector answers with an error and logs why, nothing is stored 
+- Rejected -> the collector answers with an error and logs why, nothing is stored except a count by reason for the metrics 
 - NaN -> "not a number", a value that fails every comparison, so the check is written to make it fail 
 - Ghost agent -> an agent made from a typo in a name, avoided by rejecting names not in the config 
 - std::set contains -> asks whether a value is in the set 
@@ -340,7 +341,7 @@
 - Failures -> say which one it is: file missing, file malformed, exit code N or last run too old 
 
 ## Docker Compose
-- Docker Compose -> starts several containers from one file, compose.yaml runs Grafana, Caddy and Pi-hole with docker compose up -d 
+- Docker Compose -> starts several containers from one file, compose.yaml runs Grafana, Caddy, Pi-hole and Prometheus with docker compose up -d 
 - Container -> a program packed with everything it needs, so it runs the same on the Pi and the laptop 
 - Port mapping -> "8080:80" makes port 80 inside the container answer on port 8080 of the machine, Pi-hole's web page is on 8080 because Caddy has 80 
 - PIHOLE_DNS_PORT -> setting for the machine port of Pi-hole's DNS, 53 on the Pi and 5354 on the laptop where its own resolver already uses 53, set it like PIHOLE_DNS_PORT=5354 docker compose up -d 
@@ -403,3 +404,26 @@
 - Fast burn incident -> subject like web fast burn, opens and resolves as soon as the count crosses the line, as an hour of results is already more than one blip 
 - Checked on Tick -> also checked once a second, because failures leave the last hour with time even if no new result arrives 
 - No budget -> with a 100% target a single failure is a fast burn, and no failures never is 
+
+## Metrics endpoint
+- Metric -> a named number the collector hands out, like dhm_agent_up, all of ours start with dhm_ 
+- Label -> name and value on a metric saying which one it is, like agent="pi", so one name covers every agent 
+- Gauge -> a number that can go up and down, used for most of ours 
+- Counter -> a number that only goes up until a restart, used for rejected reports 
+- Histogram -> counts how many values fell at or under each limit, here check times from 5ms to 10s, so Grafana can show how slow checks usually are 
+- prometheus-cpp -> library that serves the metrics page, CMake downloads it as there is no system package 
+- /metrics -> the page Prometheus reads, plain text with one line per metric and label set 
+- --metrics_port -> collector flag for the page's port, 9400 unless set, the collector stops at start if it can't use it 
+- Collectable -> the interface prometheus-cpp calls on each scrape to get the numbers 
+- try and catch -> how C++ handles a thrown error, used only because the library throws when the port can't be used 
+- Built per scrape -> the numbers are gathered when the page is asked for, so a value that no longer exists just disappears 
+- DOWN agent -> only its agent up line stays, as its last CPU and memory are old and would be graphed as current 
+- Rejection reasons -> empty_name, unknown_agent, cpu_percent, mem_used_percent, disk_used_percent and interval_ms, all exported from 0 
+- dhm_incident_open -> 1 or 0 for every subject, including disk and fast burn 
+
+## Prometheus
+- Prometheus -> reads the metrics page every 15s and keeps the history, so it can be graphed 
+- Scrape -> one read of the page 
+- Target -> a page Prometheus is told to scrape, localhost:9090/targets shows whether it's UP 
+- prometheus.yml -> its settings file in docker/, naming the collector as the only target 
+- host.docker.internal -> name a container uses to reach the machine it runs on, where the collector is 
