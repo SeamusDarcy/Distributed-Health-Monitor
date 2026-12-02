@@ -42,8 +42,8 @@ target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
 
 add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp)
 target_link_libraries(dhm-collector-lib
-        PUBLIC dhm-proto absl::status absl::statusor
-        PRIVATE nlohmann_json::nlohmann_json absl::strings)
+        PUBLIC dhm-proto absl::status absl::statusor absl::time
+        PRIVATE nlohmann_json::nlohmann_json absl::strings absl::time)
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib

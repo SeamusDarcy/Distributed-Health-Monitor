@@ -73,3 +73,86 @@ TEST(Config, MissingFileIsNotFound) {
     EXPECT_EQ(LoadConfig(NewFixtureRoot() / "nope.json").status().code(),
               absl::StatusCode::kNotFound);
 }
+
+TEST(Config, ServicesAreReadWithTheirFields) {
+    const auto config = ParseConfig(R"({"agents": ["pi"], "services": [
+        {"name": "ssh-pi", "type": "tcp", "host": "pi", "port": 22, "slo_target": 99.5,
+         "interval_s": 10, "timeout_s": 2}]})");
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    ASSERT_EQ(config->services.size(), 1);
+    const Service& service = config->services[0];
+    EXPECT_EQ(service.name, "ssh-pi");
+    EXPECT_EQ(service.type, "tcp");
+    EXPECT_EQ(service.host, "pi");
+    EXPECT_EQ(service.port, 22);
+    EXPECT_EQ(service.slo_target, 99.5);
+    EXPECT_EQ(service.interval, absl::Seconds(10));
+    EXPECT_EQ(service.timeout, absl::Seconds(2));
+}
+
+TEST(Config, ServiceIntervalAndTimeoutDefault) {
+    const auto config = ParseConfig(R"({"agents": ["pi"], "services": [
+        {"name": "ssh-pi", "type": "tcp", "host": "pi", "port": 22, "slo_target": 99}]})");
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    EXPECT_EQ(config->services[0].interval, absl::Seconds(30));
+    EXPECT_EQ(config->services[0].timeout, absl::Seconds(5));
+}
+
+namespace {
+
+void ExpectBadField(const std::string& json, const std::string& field) {
+    const auto config = ParseConfig(json);
+    EXPECT_EQ(config.status().code(), absl::StatusCode::kInvalidArgument) << json;
+    EXPECT_THAT(config.status().message(), HasSubstr(field)) << json;
+}
+
+}  // namespace
+
+TEST(Config, ServiceNameMustMatchThePattern) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "Web Local", "type": "tcp",
+        "host": "pi", "port": 22, "slo_target": 99}]})", "services[0].name");
+}
+
+TEST(Config, ServiceNamesMustBeUnique) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [
+        {"name": "a", "type": "tcp", "host": "pi", "port": 22, "slo_target": 99},
+        {"name": "a", "type": "tcp", "host": "pi", "port": 23, "slo_target": 99}]})", "services[1].name");
+}
+
+TEST(Config, ServiceTypeMustBeKnown) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "ftp",
+        "host": "pi", "port": 22, "slo_target": 99}]})", "services[0].type");
+}
+
+TEST(Config, TcpServiceNeedsHostAndPort) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp",
+        "host": "pi", "slo_target": 99}]})", "services[0].port");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp",
+        "port": 22, "slo_target": 99}]})", "services[0].host");
+    ExpectBadField(R"({"agents": ["pi"], "services": [
+        {"name": "a", "type": "tcp", "host": "pi", "port": 70000, "slo_target": 99}]})", "port");
+}
+
+TEST(Config, ServiceTargetMustBeBetween0And100) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp",
+        "host": "pi", "port": 22}]})", "services[0].slo_target");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp",
+        "host": "pi", "port": 22, "slo_target": 100.5}]})", "slo_target");
+}
+
+TEST(Config, ServiceIntervalAndTimeoutMustBePositive) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "interval_s": 0}]})", "interval_s");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "timeout_s": -1}]})", "timeout_s");
+}
+
+TEST(Config, ServiceFieldsMustBeKnownAndTheRightType) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "hots": "x"}]})", "hots");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": 5,
+        "port": 22, "slo_target": 99}]})", "services[0].host");
+    ExpectBadField(R"({"agents": ["pi"], "services": ["a"]})", "services[0]");
+}
