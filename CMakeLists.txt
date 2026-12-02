@@ -40,7 +40,8 @@ add_executable(dhm-agent src/agent/main.cpp)
 target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
         absl::flags absl::flags_parse)
 
-add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp)
+add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp
+        src/collector/scheduler.cpp)
 target_link_libraries(dhm-collector-lib
         PUBLIC dhm-proto absl::status absl::statusor absl::time
         PRIVATE nlohmann_json::nlohmann_json absl::strings absl::time)
@@ -107,3 +108,8 @@ add_executable(status_table_test tests/status_table_test.cpp)
 target_include_directories(status_table_test PRIVATE src)
 target_link_libraries(status_table_test PRIVATE dhm-ctl-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(status_table_test)
+
+add_executable(scheduler_test tests/scheduler_test.cpp)
+target_include_directories(scheduler_test PRIVATE src)
+target_link_libraries(scheduler_test PRIVATE dhm-collector-lib GTest::gtest_main)
+gtest_discover_tests(scheduler_test PROPERTIES TIMEOUT 20)
