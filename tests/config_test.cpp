@@ -232,3 +232,28 @@ TEST(Config, SloWindowMustBeAWholeNumberOfHoursOrDays) {
         ExpectBadField(std::string(R"({"agents": ["pi"], "slo_window": )") + window + "}", "slo_window");
     }
 }
+
+TEST(Config, NtfyIsReadAndIsOptional) {
+    const auto none = ParseConfig(R"({"agents": ["pi"]})");
+    const auto set = ParseConfig(R"({"agents": ["pi"], "ntfy": {"url": "https://ntfy.sh", "topic": "my_topic-1"}})");
+
+    ASSERT_TRUE(none.ok() && set.ok());
+    EXPECT_FALSE(none->ntfy.has_value());
+    EXPECT_EQ(set->ntfy->url, "https://ntfy.sh");
+    EXPECT_EQ(set->ntfy->topic, "my_topic-1");
+}
+
+TEST(Config, NtfyNeedsAnHttpUrlAndATopicOfAllowedCharacters) {
+    for (const char* ntfy : {R"({"topic": "t"})", R"({"url": "ntfy.sh", "topic": "t"})",
+                             R"({"url": "http://x"})", R"({"url": "http://x", "topic": ""})",
+                             R"({"url": "http://x", "topic": "a/b"})",
+                             R"({"url": "http://x", "topic": 5})", "5"}) {
+        ExpectBadField(std::string(R"({"agents": ["pi"], "ntfy": )") + ntfy + "}", "ntfy");
+    }
+    ExpectBadField(R"({"agents": ["pi"], "ntfy": {"url": "http://x", "topic": "t", "prio": 1}})", "ntfy.prio");
+}
+
+TEST(Config, ServiceCanNotShareAnAgentsName) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "pi", "type": "tcp",
+                      "host": "h", "port": 1, "slo_target": 99}]})", "services[0].name");
+}

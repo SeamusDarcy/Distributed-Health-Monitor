@@ -43,10 +43,11 @@ target_link_libraries(dhm-agent PRIVATE dhm-agent-lib
 
 add_library(dhm-collector-lib src/collector/collector_core.cpp src/collector/config.cpp
         src/collector/scheduler.cpp src/collector/tcp_check.cpp src/collector/http_check.cpp
-        src/collector/dns_check.cpp src/collector/backup_check.cpp)
+        src/collector/dns_check.cpp src/collector/backup_check.cpp
+        src/collector/incident_tracker.cpp src/collector/ntfy_sender.cpp)
 target_link_libraries(dhm-collector-lib
         PUBLIC dhm-proto absl::status absl::statusor absl::time
-        PRIVATE nlohmann_json::nlohmann_json CURL::libcurl absl::strings absl::time)
+        PRIVATE nlohmann_json::nlohmann_json CURL::libcurl absl::strings absl::time absl::log)
 
 add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib
@@ -135,3 +136,13 @@ add_executable(backup_check_test tests/backup_check_test.cpp)
 target_include_directories(backup_check_test PRIVATE src)
 target_link_libraries(backup_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(backup_check_test PROPERTIES TIMEOUT 10)
+
+add_executable(incident_test tests/incident_test.cpp)
+target_include_directories(incident_test PRIVATE src)
+target_link_libraries(incident_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(incident_test)
+
+add_executable(ntfy_sender_test tests/ntfy_sender_test.cpp)
+target_include_directories(ntfy_sender_test PRIVATE src)
+target_link_libraries(ntfy_sender_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
+gtest_discover_tests(ntfy_sender_test PROPERTIES TIMEOUT 20)

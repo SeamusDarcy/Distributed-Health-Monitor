@@ -215,7 +215,7 @@
 - std::function -> variable that holds a function, the fake transport uses it to run something in the middle of a send 
 
 ## Config
-- Config -> JSON file the collector reads when it starts, it lists the agents that are allowed to report, the services to check and the SLO window 
+- Config -> JSON file the collector reads when it starts, it lists the agents that are allowed to report, the services to check, the SLO window and where alerts go 
 - JSON -> text format for data, like {"agents": ["pi", "laptop"]}, made of objects in {}, lists in [] and strings in "" 
 - nlohmann/json -> library that reads JSON, one header file and no other setup 
 - FetchContent -> CMake downloads a library while configuring, used only because the system package isn't installed 
@@ -270,7 +270,7 @@
 ## dhmctl
 - dhmctl -> a small command-line program that asks the collector for its status and prints it, run as dhmctl status 
 - Status table -> one row per agent with name, last seen, CPU, memory, disk and temperature, a - means there is no value 
-- Services columns -> the services table also shows UPTIME, TARGET, BUDGET and BURN, see the SLO numbers section 
+- Services columns -> the services table also shows UPTIME, TARGET, BUDGET, BURN and INCIDENT, see the SLO numbers and Incidents sections 
 - Last seen -> how long ago the collector got the agent's last report, worked out from the time passed in so tests can pick it 
 - Deadline -> how long dhmctl waits for the collector before giving up, so a down collector gives an error instead of a hang 
 - Exit code -> 0 means it worked and 1 means it didn't, so scripts can tell 
@@ -289,7 +289,7 @@
 - Service -> something the collector checks, listed in the config with a name, a type (tcp, http, dns or backup), an SLO target and optional interval and timeout 
 - SLO target -> the percent of checks that should pass, from 0 to 100 
 - Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set) 
-- Service rules -> unique name of a-z, 0-9 and -, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
+- Service rules -> unique name of a-z, 0-9 and - that no agent has either, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
 - Service types -> tcp needs host and port, http needs url and can have expected_status like [200, 399], dns needs host, port and query, backup needs status_file, a field of another type is rejected so a mix-up isn't ignored silently 
 - std::map -> list of keys with a value each, here it maps each service type to the fields it may have, so ParseService has one table instead of an if for every type 
 - expected_status -> list of the lowest and highest status that passes, whole numbers from 100 to 599 
@@ -369,3 +369,25 @@
 - Signal -> a message the system sends a program, Ctrl+C sends SIGINT and kill sends SIGTERM, by default both end the program at once without a final save 
 - pthread_sigmask -> blocks signals in the calling thread and the threads it starts later, main does it first so only one thread is left to receive them 
 - sigwait -> the signal thread waits in it until SIGINT or SIGTERM arrives, then asks the gRPC server to shut down so the final save can run 
+
+## Incidents
+- Incident -> one problem with one subject, from the moment it opens until it resolves, so a long outage is one alert and not one every few seconds 
+- Subject -> what the incident is about, the service's name or the agent's name, which is why a service can't share a name with an agent 
+- Incident rule -> OK becomes FIRING after 3 failures in a row, and FIRING becomes OK after 2 successes in a row, the same rule for every subject 
+- In a row -> a result of the other kind starts the count over, so 2 failures, a pass and 2 failures never alert 
+- Incident tracker -> the small class that holds the rule, it keeps the counts per subject and hands back an alert only when an incident opens or resolves 
+- Agent incident -> opens when the agent goes DOWN and resolves when it is UP again, the agent states already do their own counting so the tracker doesn't count again 
+- Alert -> what the collector wants to say, a subject, whether it is firing or resolved, the last error or how long it lasted 
+- Notifier -> the interface the core sends alerts to, tests give it a fake one that just keeps them in a list 
+- INCIDENT column -> dhmctl status shows open for a service with an open incident 
+
+## ntfy alerts
+- ntfy -> a service that sends a push message to your phone from one HTTP POST, the app subscribes to a topic 
+- Topic -> the name the phone app subscribes to, on ntfy.sh anyone who knows it can read it, so pick a long random one 
+- ntfy config -> an optional ntfy object with url and topic, with it missing the collector logs a warning and sends no alerts 
+- Alert text -> a firing alert is titled [DOWN] and the subject at high priority with the last error, a resolved one is titled [RESOLVED] and the subject with how long it lasted 
+- Alert queue -> alerts wait in a list and one sender thread posts them, so checks and reports never wait for the network 
+- Retries -> a failed post is tried again after 1s, 5s and 30s, then dropped with an error in the log 
+- Waiting with a stop token -> the sender sleeps on a condition variable that also wakes when the sender is destroyed, so shutdown doesn't wait out a 30s retry 
+- CURLOPT_FAILONERROR -> makes libcurl treat a 4xx or 5xx answer as a failure, so those are retried too 
+- Fake HTTP listener -> a test server on localhost that fails the first requests and then answers, it checks the retries and the exact request posted 

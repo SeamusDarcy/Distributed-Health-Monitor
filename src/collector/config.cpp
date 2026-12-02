@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <set>
@@ -118,6 +119,24 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     return service;
 }
 
+absl::StatusOr<Ntfy> ParseNtfy(const nlohmann::json& entry) {
+    if (!entry.is_object()) return absl::InvalidArgumentError("ntfy: must be an object");
+    for (const auto& [key, value] : entry.items()) {
+        if (key != "url" && key != "topic") return BadField("ntfy", key, "unknown field");
+    }
+    Ntfy ntfy;
+    if (const auto status = ReadString(entry, "ntfy", "url", ntfy.url); !status.ok()) return status;
+    if (const auto status = ReadString(entry, "ntfy", "topic", ntfy.topic); !status.ok()) return status;
+    if (!ntfy.url.starts_with("http://") && !ntfy.url.starts_with("https://")) {
+        return BadField("ntfy", "url", "required, starting with http:// or https://");
+    }
+    // the characters ntfy allows in a topic, and the topic is part of the address
+    const bool topic_ok = !ntfy.topic.empty() && ntfy.topic.size() <= 64 &&
+        std::ranges::all_of(ntfy.topic, [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-'; });
+    if (!topic_ok) return BadField("ntfy", "topic", "required, up to 64 of a-z, A-Z, 0-9, _ and -");
+    return ntfy;
+}
+
 // "24h" or "30d": whole numbers only, as the window is a choice between a test and real use
 absl::StatusOr<absl::Duration> ParseWindow(const nlohmann::json& value) {
     const std::string text = value.is_string() ? value.get<std::string>() : "";
@@ -140,7 +159,7 @@ absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
         return absl::InvalidArgumentError("the config must be a JSON object");
     }
     for (const auto& [key, value] : json.items()) {
-        if (key != "agents" && key != "services" && key != "slo_window") {
+        if (key != "agents" && key != "services" && key != "slo_window" && key != "ntfy") {
             return absl::InvalidArgumentError(absl::StrCat("unknown field \"", key, "\""));
         }
     }
@@ -158,6 +177,11 @@ absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
         const auto parsed = ParseWindow(*window);
         if (!parsed.ok()) return parsed.status();
         config.slo_window = *parsed;
+    }
+    if (const auto ntfy = json.find("ntfy"); ntfy != json.end()) {
+        auto parsed = ParseNtfy(*ntfy);
+        if (!parsed.ok()) return parsed.status();
+        config.ntfy = *std::move(parsed);
     }
     std::set<std::string> seen;
     for (const auto& entry : *agents) {
@@ -181,6 +205,10 @@ absl::StatusOr<Config> ParseConfig(std::string_view json_text) {
             const std::string where = absl::StrCat("services[", config.services.size(), "]");
             auto service = ParseService(entry, where);
             if (!service.ok()) return service.status();
+            // an agent and a service with one name would share an incident
+            if (seen.contains(service->name)) {
+                return BadField(where, "name", absl::StrCat("\"", service->name, "\" is also an agent"));
+            }
             if (!seen_services.insert(service->name).second) {
                 return BadField(where, "name", absl::StrCat("\"", service->name, "\" is listed twice"));
             }

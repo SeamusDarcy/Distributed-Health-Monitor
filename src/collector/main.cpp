@@ -17,6 +17,7 @@
 #include "dns_check.h"
 #include "http_check.h"
 #include "monitor_service.h"
+#include "ntfy_sender.h"
 #include "scheduler.h"
 #include "tcp_check.h"
 
@@ -51,7 +52,11 @@ int main(int argc, char** argv) {
 
     const std::string address = absl::GetFlag(FLAGS_listen);
     const std::string slo_file = absl::GetFlag(FLAGS_slo_file);
-    CollectorCore core(*config);
+    // declared before the core, so it outlives it
+    std::unique_ptr<NtfySender> sender;
+    if (config->ntfy) sender = std::make_unique<NtfySender>(config->ntfy->url, config->ntfy->topic);
+    else LOG(WARNING) << "no ntfy in the config, alerts are not sent";
+    CollectorCore core(*config, sender.get());
     // a broken file stops startup, as starting empty would overwrite it at the next save
     if (const auto status = core.LoadSlo(slo_file, absl::Now()); !status.ok()) {
         LOG(ERROR) << status.message();

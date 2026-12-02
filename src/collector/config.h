@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,9 +24,15 @@ struct Service {
     absl::Duration timeout = absl::Seconds(5);
 };
 
+struct Ntfy {
+    std::string url;
+    std::string topic;
+};
+
 struct Config {
     std::vector<std::string> agents;
     std::vector<Service> services;
+    std::optional<Ntfy> ntfy;  // none means no alerts are sent
     absl::Duration slo_window = absl::Hours(24 * 30);  // how far back uptime and the error budget count
 };
 

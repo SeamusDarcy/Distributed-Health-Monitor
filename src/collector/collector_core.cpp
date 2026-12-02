@@ -99,6 +99,9 @@ absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time
     agent.latest = report;
     agent.received = received;
     if (agent.state != dhm::AGENT_STATE_DOWN || agent.on_time_streak >= kReturnReports) {
+        if (agent.state == dhm::AGENT_STATE_DOWN) {
+            Notify(incidents_.Resolve(report.agent_name(), received));
+        }
         agent.state = dhm::AGENT_STATE_UP;
     }
     return absl::OkStatus();
@@ -115,6 +118,7 @@ absl::Status CollectorCore::OnCheckResult(const std::string& service, const Chec
     service_state.last = result;
     SloBucket& bucket = service_state.buckets[MinuteOf(at)];
     ++(result.passed ? bucket.passed : bucket.failed);
+    Notify(incidents_.OnResult(service, result.passed, result.error, at));
     return absl::OkStatus();
 }
 
@@ -126,11 +130,17 @@ void CollectorCore::Tick(absl::Time now) {
             now - agent.received >=
                 kMissedIntervals * absl::Milliseconds(agent.latest->interval_ms())) {
             agent.state = dhm::AGENT_STATE_DOWN;
+            const absl::Duration quiet = absl::Trunc(now - agent.received, absl::Seconds(1));
+            Notify(incidents_.Open(name, absl::StrCat("no report for ", absl::FormatDuration(quiet)), now));
         }
     }
     for (auto& [name, service] : services_) {
         DropOldBuckets(service, now);
     }
+}
+
+void CollectorCore::Notify(const std::optional<Alert>& alert) const {
+    if (alert && notifier_) notifier_->Send(*alert);
 }
 
 void CollectorCore::DropOldBuckets(ServiceState& service, absl::Time now) {
@@ -174,6 +184,7 @@ dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {
         entry->set_name(name);
         entry->set_type(service.config.type);
         entry->set_slo_target_percent(service.config.slo_target);
+        entry->set_incident_open(incidents_.IsOpen(name));
         FillSlo(service, now, *entry);
         if (service.last) {
             entry->set_last_check_passed(service.last->passed);

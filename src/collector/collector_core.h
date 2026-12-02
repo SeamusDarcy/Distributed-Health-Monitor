@@ -9,14 +9,18 @@
 #include <absl/status/status.h>
 #include <absl/time/time.h>
 
+#include "alert.h"
 #include "check.h"
 #include "config.h"
+#include "incident_tracker.h"
 #include "monitor.pb.h"
 
 // what the collector knows and decides, with no gRPC in it so tests can feed it reports
 class CollectorCore {
 public:
-    explicit CollectorCore(const Config& config) {
+    // `notifier` gets the alerts and must outlive the core, none means no alerts are sent
+    explicit CollectorCore(const Config& config, Notifier* notifier = nullptr)
+        : notifier_(notifier) {
         for (const auto& name : config.agents) {
             agents_[name];
         }
@@ -69,6 +73,8 @@ private:
         std::map<std::int64_t, SloBucket> buckets;  // by minute since the Unix epoch
     };
 
+    // sends the alert, if there is one
+    void Notify(const std::optional<Alert>& alert) const;
     void DropOldBuckets(ServiceState& service, absl::Time now);
     void FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const;
     absl::Status Validate(const dhm::HealthReport& report) const;
@@ -76,5 +82,7 @@ private:
     mutable std::mutex mutex_;  // guards agents_ and services_, as gRPC calls in on several threads
     std::map<std::string, Agent> agents_;  // every configured agent, whether heard from or not
     std::map<std::string, ServiceState> services_;  // every configured service, checked or not
+    IncidentTracker incidents_;  // guarded by mutex_
+    Notifier* const notifier_;   // called with mutex_ held, so Send must only queue
     absl::Duration slo_window_;
 };
