@@ -83,6 +83,17 @@ absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time
     return absl::OkStatus();
 }
 
+absl::Status CollectorCore::OnCheckResult(const std::string& service, const CheckResult& result,
+                                          absl::Time at) {
+    const std::lock_guard lock(mutex_);
+    const auto found = services_.find(service);
+    if (found == services_.end()) {
+        return absl::NotFoundError(absl::StrCat("unknown service \"", service, "\""));
+    }
+    found->second.last = result;
+    return absl::OkStatus();
+}
+
 void CollectorCore::Tick(absl::Time now) {
     const std::lock_guard lock(mutex_);
     for (auto& [name, agent] : agents_) {
@@ -105,6 +116,17 @@ dhm::ClusterStatus CollectorCore::GetStatus() const {
         if (agent.latest) {
             entry->set_last_seen_ms(absl::ToUnixMillis(agent.received));
             *entry->mutable_latest_report() = *agent.latest;
+        }
+    }
+    for (const auto& [name, service] : services_) {
+        dhm::ServiceStatus* entry = status.add_services();
+        entry->set_name(name);
+        entry->set_type(service.config.type);
+        entry->set_slo_target_percent(service.config.slo_target);
+        if (service.last) {
+            entry->set_last_check_passed(service.last->passed);
+            entry->set_last_latency_ms(absl::ToInt64Milliseconds(service.last->latency));
+            entry->set_last_error(service.last->error);
         }
     }
     return status;

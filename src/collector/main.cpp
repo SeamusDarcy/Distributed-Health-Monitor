@@ -12,6 +12,8 @@
 #include "collector_core.h"
 #include "config.h"
 #include "monitor_service.h"
+#include "scheduler.h"
+#include "tcp_check.h"
 
 ABSL_FLAG(std::string, config, "", "JSON config file with the agents");
 ABSL_FLAG(std::string, listen, "0.0.0.0:50051", "address to serve gRPC on");
@@ -48,6 +50,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     LOG(INFO) << "listening on " << address;
+
+    Scheduler scheduler(
+        config->services,
+        [](const Service& service) { return CheckTcp(service.host, service.port, service.timeout); },
+        [&core](const Service& service, const CheckResult& result, absl::Time at) {
+            core.OnCheckResult(service.name, result, at).IgnoreError();
+        });
 
     // checks once a second for agents that have gone quiet
     const std::jthread ticker([&core](const std::stop_token& stop) {

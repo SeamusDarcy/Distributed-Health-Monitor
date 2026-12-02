@@ -284,3 +284,58 @@ TEST_F(CollectorCoreTest, ManyThreadsCanReportAndReadAtOnce) {
     EXPECT_EQ(Agent("pi").latest_report().seq(), 2000);
     EXPECT_EQ(Agent("laptop").latest_report().seq(), 2000);
 }
+
+class CollectorCoreServicesTest : public testing::Test {
+protected:
+    static Service Tcp(const std::string& name, double slo_target) {
+        Service service;
+        service.name = name;
+        service.type = "tcp";
+        service.slo_target = slo_target;
+        return service;
+    }
+
+    CollectorCore core{Config{.agents = {"pi"}, .services = {Tcp("ssh-pi", 99.5), Tcp("web", 99)}}};
+
+    dhm::ServiceStatus Find(const std::string& name) {
+        const auto status = core.GetStatus();
+        for (const auto& service : status.services()) {
+            if (service.name() == name) return service;
+        }
+        ADD_FAILURE() << "no service " << name;
+        return {};
+    }
+};
+
+TEST_F(CollectorCoreServicesTest, ServiceNotYetCheckedIsListedWithNoResult) {
+    EXPECT_EQ(core.GetStatus().services_size(), 2);
+    const auto service = Find("ssh-pi");
+
+    EXPECT_EQ(service.type(), "tcp");
+    EXPECT_EQ(service.slo_target_percent(), 99.5);
+    EXPECT_FALSE(service.has_last_check_passed());
+    EXPECT_FALSE(service.has_last_latency_ms());
+    EXPECT_EQ(service.last_error(), "");
+}
+
+TEST_F(CollectorCoreServicesTest, LatestResultIsKeptPerService) {
+    const absl::Time at = absl::FromUnixSeconds(1000);
+    ASSERT_TRUE(core.OnCheckResult("ssh-pi", {.passed = true, .latency = absl::Milliseconds(12)}, at).ok());
+    ASSERT_TRUE(core.OnCheckResult("web", {.passed = false, .error = "Connection refused"}, at).ok());
+
+    EXPECT_TRUE(Find("ssh-pi").last_check_passed());
+    EXPECT_EQ(Find("ssh-pi").last_latency_ms(), 12);
+    EXPECT_FALSE(Find("web").last_check_passed());
+    EXPECT_EQ(Find("web").last_error(), "Connection refused");
+
+    ASSERT_TRUE(core.OnCheckResult("web", {.passed = true}, at + absl::Seconds(5)).ok());
+    EXPECT_TRUE(Find("web").last_check_passed());
+    EXPECT_EQ(Find("web").last_error(), "");
+}
+
+TEST_F(CollectorCoreServicesTest, ResultForAnUnknownServiceIsRefused) {
+    const auto status = core.OnCheckResult("nope", {.passed = true}, absl::FromUnixSeconds(1000));
+
+    EXPECT_EQ(status.code(), absl::StatusCode::kNotFound);
+    EXPECT_EQ(core.GetStatus().services_size(), 2);
+}
