@@ -1,0 +1,6 @@
+{
+  "agents": ["laptop"],
+  "services": [
+    {"name": "laptop-ssh", "type": "tcp", "host": "localhost", "port": 22, "slo_target": 99}
+  ]
+}

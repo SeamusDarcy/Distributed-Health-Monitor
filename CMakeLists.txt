@@ -66,11 +66,27 @@ add_executable(dhm-collector src/collector/main.cpp)
 target_link_libraries(dhm-collector PRIVATE dhm-proto dhm-collector-lib prometheus-cpp::pull
         absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize absl::strings)
 
+add_library(dhm-watchdog-lib src/watchdog/watchdog.cpp)
+target_include_directories(dhm-watchdog-lib PUBLIC src)
+# the incident tracker and the ntfy sender are in the collector's library
+target_link_libraries(dhm-watchdog-lib PUBLIC dhm-proto dhm-collector-lib absl::status absl::time
+        PRIVATE absl::log)
+
+add_executable(dhm-watchdog src/watchdog/main.cpp)
+target_link_libraries(dhm-watchdog PRIVATE dhm-watchdog-lib
+        absl::flags absl::flags_parse absl::log absl::log_globals absl::log_initialize)
+
 add_library(dhm-ctl-lib src/ctl/status_table.cpp)
 target_link_libraries(dhm-ctl-lib PUBLIC dhm-proto absl::time PRIVATE absl::str_format absl::strings)
 
 add_executable(dhmctl src/ctl/main.cpp)
 target_link_libraries(dhmctl PRIVATE dhm-ctl-lib absl::flags absl::flags_parse)
+
+include(GNUInstallDirs)
+# a component of our own, so installing it leaves out the downloaded libraries
+install(TARGETS dhm-agent dhm-collector dhm-watchdog dhmctl RUNTIME COMPONENT dhm)
+install(FILES systemd/dhm-agent.service systemd/dhm-collector.service systemd/dhm-watchdog.service
+        DESTINATION lib/systemd/system COMPONENT dhm)
 
 enable_testing()
 include(GoogleTest)
@@ -166,3 +182,8 @@ target_compile_definitions(metrics_test PRIVATE
     DASHBOARD_PATH="${CMAKE_SOURCE_DIR}/docker/grafana/dashboards/health.json")
 target_link_libraries(metrics_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(metrics_test)
+
+add_executable(watchdog_test tests/watchdog_test.cpp)
+target_include_directories(watchdog_test PRIVATE src)
+target_link_libraries(watchdog_test PRIVATE dhm-watchdog-lib GTest::gtest_main)
+gtest_discover_tests(watchdog_test PROPERTIES TIMEOUT 15)

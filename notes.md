@@ -17,6 +17,8 @@
 - GetStatus time -> GetStatus now takes the time, because uptime, budget and burn rate depend on which buckets are still inside the window, so tests can pick it 
 - Fast burn rounding -> a tiny margin is allowed on the fast burn line, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
 - Uptime table -> both queries are now max by (service), because on the laptop the Target column showed empty, as each metric's own name kept its numbers on separate rows from the other's 
+- Install component -> only our files are installed, because a plain cmake --install also copied the downloaded prometheus-cpp headers and libraries
+- Status call -> the watchdog is now given the function that calls the collector, so the test can use a fake one
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -440,3 +442,24 @@
 - .env -> file Compose reads settings from, kept out of git, it holds GF_SECURITY_ADMIN_PASSWORD, the password for the admin user, and Compose refuses to run without it 
 - First start only -> Grafana saves the admin password in its volume when the volume is new, so changing .env later doesn't change it 
 - Dashboard test -> reads the dashboard file and checks every query in it uses a metric the collector exports, so a misspelled metric name can't leave a panel empty 
+
+## Watchdog
+- Watchdog -> a small program on a different machine that checks the collector, because the collector can't report its own death
+- Health check -> the watchdog calls GetStatus, a reply shows the collector's server and state both work without a new endpoint
+- Frozen process -> alive but not answering, pkill -STOP does this and -CONT undoes it, only a deadline notices it
+- Straight to ntfy -> the watchdog sends its own alerts, as the collector may be the thing that's down
+- Reconnect cap -> gRPC waits at most 1s before reconnecting, so a collector that is back isn't counted as down
+- sleep_until -> sleeps until a set time, so a slow call doesn't stretch the 30s between calls
+
+## Systemd
+- systemd -> the Linux program that starts services at boot and watches them
+- Unit file -> a text file telling systemd what to run and how, one each for the agent, collector and watchdog
+- Restart=on-failure -> starts the program again after a crash or kill -9, but not after a normal stop
+- RestartSec -> the pause before restarting, so a crashing program doesn't spin
+- StartLimitIntervalSec=0 -> systemd never gives up restarting
+- EnvironmentFile -> a file in /etc/dhm with each machine's settings, so the same unit works everywhere
+- DynamicUser -> runs the program as a temporary user with few rights, instead of root
+- StateDirectory -> systemd makes /var/lib/dhm for the collector to save its SLO history in
+- cmake --install --component dhm -> copies only our programs and unit files to /usr/local, not the downloaded libraries
+- daemon-reload -> makes systemd read new or changed unit files
+- enable --now -> starts a service now and at every boot

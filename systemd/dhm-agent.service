@@ -1,0 +1,16 @@
+[Unit]
+Description=Distributed Health Monitor agent
+Wants=network-online.target
+After=network-online.target
+# never give up restarting
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/etc/dhm/agent.env
+ExecStart=/usr/local/bin/dhm-agent --name=${DHM_NAME} --collector=${DHM_COLLECTOR}
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+
+[Install]
+WantedBy=multi-user.target

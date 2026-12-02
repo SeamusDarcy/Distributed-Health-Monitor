@@ -1,0 +1,17 @@
+[Unit]
+Description=Distributed Health Monitor collector
+Wants=network-online.target
+After=network-online.target
+# never give up restarting
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/dhm-collector --config=/etc/dhm/config.json --slo_file=/var/lib/dhm/slo.json
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+# /var/lib/dhm, for the SLO history
+StateDirectory=dhm
+
+[Install]
+WantedBy=multi-user.target
