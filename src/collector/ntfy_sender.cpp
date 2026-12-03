@@ -1,7 +1,7 @@
 #include "ntfy_sender.h"
 
-#include <absl/log/log.h>
-#include <absl/strings/str_cat.h>
+#include "absl/log/log.h"
+#include "absl/strings/str_cat.h"
 #include <curl/curl.h>
 
 namespace {

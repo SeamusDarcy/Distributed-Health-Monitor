@@ -4,8 +4,8 @@
 
 #include <curl/curl.h>
 
-#include <absl/strings/str_cat.h>
-#include <absl/time/clock.h>
+#include "absl/strings/str_cat.h"
+#include "absl/time/clock.h"
 
 namespace {
 

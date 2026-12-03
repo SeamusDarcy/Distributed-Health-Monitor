@@ -1,0 +1,131 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//tests:__pkg__"])
+
+exports_files(
+    ["docker/grafana/dashboards/health.json", "scripts/dhm-backup"],
+    visibility = ["//tests:__pkg__"],
+)
+
+cc_library(
+    name = "agent_lib",
+    srcs = [
+        "src/agent/agent_core.cpp",
+        "src/agent/metric_readers.cpp",
+        "src/agent/report_builder.cpp",
+    ],
+    hdrs = glob(["src/agent/*.h"]),
+    includes = ["src"],
+    deps = [
+        "//proto:monitor",
+        "@abseil-cpp//absl/random",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/time",
+    ],
+)
+
+cc_binary(
+    name = "dhm-agent",
+    srcs = ["src/agent/main.cpp"],
+    deps = [
+        ":agent_lib",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+    ],
+)
+
+cc_library(
+    name = "collector_lib",
+    srcs = [
+        "src/collector/backup_check.cpp",
+        "src/collector/collector_core.cpp",
+        "src/collector/config.cpp",
+        "src/collector/dns_check.cpp",
+        "src/collector/http_check.cpp",
+        "src/collector/incident_tracker.cpp",
+        "src/collector/metrics.cpp",
+        "src/collector/ntfy_sender.cpp",
+        "src/collector/scheduler.cpp",
+        "src/collector/tcp_check.cpp",
+    ],
+    hdrs = glob(["src/collector/*.h"]),
+    includes = ["src"],
+    deps = [
+        "//proto:monitor",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/time",
+        "@curl",
+        "@nlohmann_json//:json",
+        "@prometheus-cpp//core",
+    ],
+)
+
+cc_binary(
+    name = "dhm-collector",
+    srcs = ["src/collector/main.cpp"],
+    deps = [
+        ":collector_lib",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/log:globals",
+        "@abseil-cpp//absl/log:initialize",
+        "@abseil-cpp//absl/strings",
+        "@prometheus-cpp//pull",
+    ],
+)
+
+cc_library(
+    name = "watchdog_lib",
+    srcs = ["src/watchdog/watchdog.cpp"],
+    hdrs = ["src/watchdog/watchdog.h"],
+    deps = [
+        ":collector_lib",
+        "//proto:monitor",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/time",
+    ],
+)
+
+cc_binary(
+    name = "dhm-watchdog",
+    srcs = ["src/watchdog/main.cpp"],
+    deps = [
+        ":watchdog_lib",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/log:globals",
+        "@abseil-cpp//absl/log:initialize",
+    ],
+)
+
+cc_library(
+    name = "ctl_lib",
+    srcs = ["src/ctl/status_table.cpp"],
+    hdrs = ["src/ctl/status_table.h"],
+    includes = ["src"],
+    deps = [
+        "//proto:monitor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:str_format",
+        "@abseil-cpp//absl/time",
+    ],
+)
+
+cc_binary(
+    name = "dhmctl",
+    srcs = ["src/ctl/main.cpp"],
+    deps = [
+        ":ctl_lib",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+    ],
+)

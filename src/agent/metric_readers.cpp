@@ -5,7 +5,7 @@
 #include <fstream>
 #include <sstream>
 
-#include <absl/strings/str_cat.h>
+#include "absl/strings/str_cat.h"
 
 absl::StatusOr<std::string> ReadFile(const std::filesystem::path& root,
                                      const std::filesystem::path& file) {

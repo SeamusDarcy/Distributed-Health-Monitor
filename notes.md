@@ -19,6 +19,8 @@
 - Uptime table -> both queries are now max by (service), because on the laptop the Target column showed empty, as each metric's own name kept its numbers on separate rows from the other's 
 - Install component -> only our files are installed, because a plain cmake --install also copied the downloaded prometheus-cpp headers and libraries
 - Status call -> the watchdog is now given the function that calls the collector, so the test can use a fake one
+- Bazel limits -> the Bazel build now runs at most 4 jobs and uses at most 40% of RAM, because the first unlimited build on the laptop ran about 20 compile jobs at once, filled RAM and swap, and reached 97°C
+- Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -473,3 +475,14 @@
 - Dedicated backup user -> the backup runs as dhm-backup so it can keep its own SSH key and password file across runs without root rights
 - Backup settings -> /etc/dhm/backup.env names the repository, password file, source directory and status file, with an example pointing at desktop over SFTP
 - SFTP -> file transfer over SSH, used by restic to write snapshots to the desktop over the network
+
+## Bazel
+- Resource limits -> .bazelrc caps Bazel at 4 compile jobs and 40% of RAM, so building gRPC, protobuf and abseil from source doesn't overload the laptop
+- Bazel -> a second build tool next to CMake, it rebuilds only what changed and gets the exact same dependency versions on every machine
+- bazelisk -> starts the Bazel version named in .bazelversion, so everyone uses the same one
+- MODULE.bazel -> lists the dependencies and their versions, which Bazel downloads from the Bazel Central Registry
+- MODULE.bazel.lock -> records exactly what was downloaded, so later builds get the same files
+- BUILD.bazel -> says what each folder builds, like CMakeLists.txt does for CMake
+- Target -> one thing Bazel can build, named like //:dhm-agent, where // is the repo root
+- genrule -> runs a command to make files, used here to run protoc and the gRPC plugin on monitor.proto
+- Quoted includes -> Bazel offers a dependency's headers to #include "absl/..." only, so a <absl/...> include would silently pick up the system's own copy

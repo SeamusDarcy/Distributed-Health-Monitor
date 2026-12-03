@@ -1,0 +1,37 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+genrule(
+    name = "generate_monitor",
+    srcs = ["monitor.proto"],
+    outs = [
+        "monitor.grpc.pb.cc",
+        "monitor.grpc.pb.h",
+        "monitor.pb.cc",
+        "monitor.pb.h",
+    ],
+    cmd = "$(execpath @protobuf//:protoc) --proto_path=proto " +
+          "--cpp_out=$(@D) --grpc_out=$(@D) " +
+          "--plugin=protoc-gen-grpc=$(execpath @grpc//src/compiler:grpc_cpp_plugin) $<",
+    tools = [
+        "@grpc//src/compiler:grpc_cpp_plugin",
+        "@protobuf//:protoc",
+    ],
+)
+
+cc_library(
+    name = "monitor",
+    srcs = [
+        "monitor.grpc.pb.cc",
+        "monitor.pb.cc",
+    ],
+    hdrs = [
+        "monitor.grpc.pb.h",
+        "monitor.pb.h",
+    ],
+    includes = ["."],
+    visibility = ["//:__pkg__", "//tests:__pkg__"],
+    deps = [
+        "@grpc//:grpc++",
+        "@protobuf",
+    ],
+)

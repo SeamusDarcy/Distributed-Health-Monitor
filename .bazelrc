@@ -1,0 +1,5 @@
+build --cxxopt=-std=c++20
+test --test_output=errors
+build --jobs=4
+build --local_resources=cpu=4
+build --local_resources=memory=HOST_RAM*.4

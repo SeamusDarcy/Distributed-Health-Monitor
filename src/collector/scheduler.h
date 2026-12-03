@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-#include <absl/time/time.h>
+#include "absl/time/time.h"
 
 #include "check.h"
 #include "config.h"

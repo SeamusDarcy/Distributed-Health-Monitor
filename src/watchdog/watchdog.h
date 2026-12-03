@@ -2,8 +2,8 @@
 
 #include <functional>
 
-#include <absl/status/status.h>
-#include <absl/time/time.h>
+#include "absl/status/status.h"
+#include "absl/time/time.h"
 
 #include "collector/alert.h"
 #include "collector/incident_tracker.h"
