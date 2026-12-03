@@ -477,12 +477,13 @@
 - SFTP -> file transfer over SSH, used by restic to write snapshots to the desktop over the network
 
 ## Bazel
-- Resource limits -> .bazelrc caps Bazel at 4 compile jobs and 40% of RAM, so building gRPC, protobuf and abseil from source doesn't overload the laptop
 - Bazel -> a second build tool next to CMake, it rebuilds only what changed and gets the exact same dependency versions on every machine
+- Resource limits -> .bazelrc caps Bazel at 4 compile jobs and 40% of RAM, so building gRPC, protobuf and abseil from source doesn't overload the laptop
 - bazelisk -> starts the Bazel version named in .bazelversion, so everyone uses the same one
 - MODULE.bazel -> lists the dependencies and their versions, which Bazel downloads from the Bazel Central Registry
 - MODULE.bazel.lock -> records exactly what was downloaded, so later builds get the same files
 - BUILD.bazel -> says what each folder builds, like CMakeLists.txt does for CMake
-- Target -> one thing Bazel can build, named like //:dhm-agent, where // is the repo root
+- Bazel target -> one thing Bazel can build, named like //:dhm-agent, where // is the repo root
 - genrule -> runs a command to make files, used here to run protoc and the gRPC plugin on monitor.proto
 - Quoted includes -> Bazel offers a dependency's headers to #include "absl/..." only, so a <absl/...> include would silently pick up the system's own copy
+- Test timeout -> .bazelrc makes short mean 10s and moderate 20s, so a hung test fails as fast as under CMake

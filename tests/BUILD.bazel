@@ -1,10 +1,20 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
+# Tests CMake gives a 10 s limit. .bazelrc sets short to 10 s and moderate to 20 s.
+SHORT_TESTS = [
+    "agent_core_test",
+    "backup_check_test",
+    "dns_check_test",
+    "http_check_test",
+    "tcp_check_test",
+]
+
 [
     cc_test(
         name = name,
         srcs = [name + ".cpp", "fixtures.h"],
+        timeout = "short" if name in SHORT_TESTS else "moderate",
         deps = deps + ["@googletest//:gtest_main"],
     )
     for name, deps in {
