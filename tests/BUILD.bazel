@@ -1,0 +1,65 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+[
+    cc_test(
+        name = name,
+        srcs = [name + ".cpp", "fixtures.h"],
+        deps = deps + ["@googletest//:gtest_main"],
+    )
+    for name, deps in {
+        "agent_core_test": ["//:agent_lib"],
+        "backup_check_test": ["//:collector_lib"],
+        "collector_core_test": ["//:collector_lib"],
+        "config_test": ["//:collector_lib"],
+        "dns_check_test": ["//:collector_lib"],
+        "http_check_test": ["//:collector_lib"],
+        "incident_test": ["//:collector_lib"],
+        "metric_readers_test": ["//:agent_lib"],
+        "ntfy_sender_test": ["//:collector_lib"],
+        "report_builder_test": ["//:agent_lib"],
+        "scheduler_test": ["//:collector_lib"],
+        "smoke_test": [
+            "//:agent_lib",
+            "//:collector_lib",
+            "@abseil-cpp//absl/log:log_sink",
+            "@abseil-cpp//absl/log:log_sink_registry",
+        ],
+        "status_table_test": ["//:ctl_lib"],
+        "tcp_check_test": ["//:collector_lib"],
+        "watchdog_test": ["//:watchdog_lib"],
+    }.items()
+]
+
+cc_test(
+    name = "agent_binary_test",
+    srcs = ["agent_binary_test.cpp"],
+    data = ["//:dhm-agent"],
+    local_defines = ["AGENT_PATH=\\\"./$(rootpath //:dhm-agent)\\\""],
+    timeout = "short",
+    deps = ["@googletest//:gtest_main"],
+)
+
+cc_test(
+    name = "collector_binary_test",
+    srcs = ["collector_binary_test.cpp", "fixtures.h"],
+    data = ["//:dhm-collector"],
+    local_defines = ["COLLECTOR_PATH=\\\"./$(rootpath //:dhm-collector)\\\""],
+    timeout = "short",
+    deps = ["@googletest//:gtest_main"],
+)
+
+cc_test(
+    name = "metrics_test",
+    srcs = ["metrics_test.cpp"],
+    data = ["//:docker/grafana/dashboards/health.json"],
+    local_defines = ["DASHBOARD_PATH=\\\"$(rootpath //:docker/grafana/dashboards/health.json)\\\""],
+    deps = ["//:collector_lib", "@googletest//:gtest_main"],
+)
+
+sh_test(
+    name = "backup_wrapper_test",
+    srcs = ["backup_wrapper_test.sh"],
+    args = ["$(rootpath //:scripts/dhm-backup)"],
+    data = ["//:scripts/dhm-backup"],
+)
