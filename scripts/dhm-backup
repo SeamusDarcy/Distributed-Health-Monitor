@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+status_file=${DHM_BACKUP_STATUS_FILE:?set DHM_BACKUP_STATUS_FILE}
+
+exit_code=0
+(
+    restic --repo "${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY}" \
+        --password-file "${RESTIC_PASSWORD_FILE:?set RESTIC_PASSWORD_FILE}" \
+        backup -- "${DHM_BACKUP_SOURCE:?set DHM_BACKUP_SOURCE}"
+) || exit_code=$?
+
+finished_at=$(date +%s)
+temp_file=$(mktemp -- "${status_file}.XXXXXX")
+trap 'rm -f -- "$temp_file"' EXIT
+printf '{"finished_at": %s, "exit_code": %s}\n' "$finished_at" "$exit_code" > "$temp_file"
+chmod 0644 -- "$temp_file"
+mv -fT -- "$temp_file" "$status_file"
+trap - EXIT
+exit "$exit_code"

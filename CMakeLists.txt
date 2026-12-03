@@ -85,7 +85,9 @@ target_link_libraries(dhmctl PRIVATE dhm-ctl-lib absl::flags absl::flags_parse)
 include(GNUInstallDirs)
 # a component of our own, so installing it leaves out the downloaded libraries
 install(TARGETS dhm-agent dhm-collector dhm-watchdog dhmctl RUNTIME COMPONENT dhm)
+install(PROGRAMS scripts/dhm-backup DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT dhm)
 install(FILES systemd/dhm-agent.service systemd/dhm-collector.service systemd/dhm-watchdog.service
+        systemd/dhm-backup.service systemd/dhm-backup.timer
         DESTINATION lib/systemd/system COMPONENT dhm)
 
 enable_testing()
@@ -165,6 +167,10 @@ add_executable(backup_check_test tests/backup_check_test.cpp)
 target_include_directories(backup_check_test PRIVATE src)
 target_link_libraries(backup_check_test PRIVATE dhm-collector-lib GTest::gmock GTest::gtest_main)
 gtest_discover_tests(backup_check_test PROPERTIES TIMEOUT 10)
+
+add_test(NAME BackupWrapper.ReplacesStatusFileAtomically
+        COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/backup_wrapper_test.sh
+                   ${CMAKE_CURRENT_SOURCE_DIR}/scripts/dhm-backup)
 
 add_executable(incident_test tests/incident_test.cpp)
 target_include_directories(incident_test PRIVATE src)

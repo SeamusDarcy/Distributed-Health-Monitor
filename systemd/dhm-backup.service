@@ -1,0 +1,13 @@
+[Unit]
+Description=Distributed Health Monitor restic backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=dhm-backup
+NoNewPrivileges=yes
+EnvironmentFile=/etc/dhm/backup.env
+StateDirectory=dhm-backup
+StateDirectoryMode=0755
+ExecStart=/usr/local/bin/dhm-backup

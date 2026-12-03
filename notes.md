@@ -453,13 +453,23 @@
 
 ## Systemd
 - systemd -> the Linux program that starts services at boot and watches them
-- Unit file -> a text file telling systemd what to run and how, one each for the agent, collector and watchdog
+- Unit file -> a text file telling systemd what to run and how, used for the agent, collector, watchdog and backup job
 - Restart=on-failure -> starts the program again after a crash or kill -9, but not after a normal stop
 - RestartSec -> the pause before restarting, so a crashing program doesn't spin
 - StartLimitIntervalSec=0 -> systemd never gives up restarting
 - EnvironmentFile -> a file in /etc/dhm with each machine's settings, so the same unit works everywhere
 - DynamicUser -> runs the program as a temporary user with few rights, instead of root
-- StateDirectory -> systemd makes /var/lib/dhm for the collector to save its SLO history in
+- StateDirectory -> systemd makes /var/lib/dhm for the collector's SLO history and /var/lib/dhm-backup for the backup status file
 - cmake --install --component dhm -> copies only our programs and unit files to /usr/local, not the downloaded libraries
 - daemon-reload -> makes systemd read new or changed unit files
 - enable --now -> starts a service now and at every boot
+
+## Restic backup
+- restic -> makes encrypted snapshots of files so they can be restored later
+- Repository -> where restic stores the snapshots, on the desktop for the Pi's backup
+- Wrapper -> runs restic, writes the finish time and exit code for the collector, then returns that same exit code to systemd
+- Atomic rename -> the wrapper writes and closes a temporary file in the same folder, then swaps it into place so the collector always opens a complete record
+- Timer -> a systemd unit that starts the backup service at 02:00 local time every night and catches up if the Pi was off
+- Dedicated backup user -> the backup runs as dhm-backup so it can keep its own SSH key and password file across runs without root rights
+- Backup settings -> /etc/dhm/backup.env names the repository, password file, source directory and status file, with an example pointing at desktop over SFTP
+- SFTP -> file transfer over SSH, used by restic to write snapshots to the desktop over the network
