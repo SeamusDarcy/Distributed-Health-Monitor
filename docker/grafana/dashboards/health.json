@@ -29,7 +29,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "count(dhm_agent_up != 1) or vector(0)",
+          "expr": "count(dhm_agent_up == 0) or vector(0)",
           "instant": true,
           "range": false
         }
@@ -281,7 +281,7 @@
                       },
                       "-1": {
                         "text": "UNKNOWN",
-                        "color": "text"
+                        "color": "gray"
                       }
                     }
                   }
@@ -381,7 +381,8 @@
               "Time": true,
               "__name__": true,
               "instance": true,
-              "job": true
+              "job": true,
+              "type": true
             },
             "renameByName": {
               "service": "Service",

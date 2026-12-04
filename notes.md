@@ -22,7 +22,7 @@
 - Bazel limits -> the Bazel build now runs at most 4 jobs and uses at most 40% of RAM, because the first unlimited build on the laptop ran about 20 compile jobs at once, filled RAM and swap, and reached 97°C
 - Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
 - System DNS lookup -> the agent, watchdog and dhmctl now set GRPC_DNS_RESOLVER=native, because on the laptop gRPC's own lookup of the Tailscale name pi took 0.8 to 3 seconds and the watchdog's status call failed with Deadline Exceeded
-- Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, because the boxes were hard to read at a glance
+- Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, so the whole state reads at a glance
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
