@@ -1,5 +1,100 @@
 # Distributed Health Monitor
 
+A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a desktop and a laptop, on a phone hotspot.
+
+- An **agent** on each machine sends a health report (CPU, memory, disk, uptime, and temperature where there is a sensor) every 10 seconds over gRPC.
+- The **collector** on the Pi tracks each agent as UNKNOWN, UP or DOWN, and checks the services: Grafana, Caddy and the Pi-hole web UI over HTTP, Pi-hole DNS, SSH on each machine, and the nightly restic backup.
+- It keeps an SLO and error budget per service, and sends one ntfy alert per incident to a phone, then a resolved message.
+- It exports everything as Prometheus metrics, shown on a Grafana dashboard.
+- A **watchdog** on the laptop checks the collector itself, and alerts directly when the collector is down.
+- `dhmctl status` prints every agent and service in the terminal.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph laptop
+        LA[agent]
+        W[watchdog]
+    end
+    subgraph desktop
+        DA[agent]
+        R[(restic repository)]
+    end
+    subgraph pi
+        PA[agent]
+        C[collector]
+        P[Prometheus]
+        G[Grafana]
+        PH[Pi-hole]
+        CA[Caddy]
+        B[backup timer]
+    end
+    N[ntfy] --> Phone[phone]
+    LA -- report --> C
+    DA -- report --> C
+    PA -- report --> C
+    W -- GetStatus --> C
+    C -- HTTP, DNS and TCP checks --> G
+    C -- checks --> CA
+    C -- checks --> PH
+    C -- alerts --> N
+    W -- alerts --> N
+    P -- scrapes :9400 --> C
+    G -- queries --> P
+    B -- SFTP --> R
+```
+
+The machines reach each other by their Tailscale hostnames. Every address is a flag or config value, so the same binaries also run on one machine on localhost.
+
+| Port | Service |
+|---|---|
+| 50051 | collector gRPC |
+| 9400 | collector metrics |
+| 9090 | Prometheus |
+| 3000 | Grafana |
+| 80 / 443 | Caddy |
+| 53 | Pi-hole DNS |
+| 8080 | Pi-hole web UI |
+
+## Build
+
+With CMake, using the system packages listed under [Deploy](#2-build-and-install):
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+With Bazel, which downloads its own pinned dependencies from the Bazel Central Registry:
+
+```sh
+bazelisk build //...
+bazelisk test //...
+```
+
+The first Bazel build compiles gRPC, protobuf and Abseil from source and takes a while. `.bazelrc` limits it to 4 jobs and 40% of RAM.
+
+Both builds make the same four programs: `dhm-collector`, `dhm-agent`, `dhm-watchdog` and `dhmctl`.
+
+## Run on one machine
+
+```sh
+echo '{"agents": ["one", "two"], "services": [{"name": "ssh", "type": "tcp", "host": "localhost", "port": 22, "slo_target": 99}]}' > local.json
+build/dhm-collector --config=local.json --slo_file=slo.json &
+build/dhm-agent --name=one &
+build/dhm-agent --name=two --interval=2s &
+build/dhmctl status
+```
+
+Metrics are at <http://localhost:9400/metrics>. To run the Docker services on the same machine, start them with Pi-hole's DNS on another port, as port 53 is usually taken:
+
+```sh
+echo 'GF_SECURITY_ADMIN_PASSWORD=<a password>' > .env
+PIHOLE_DNS_PORT=5354 docker compose up -d
+```
+
 ## Deploy
 
 The system runs on three machines joined by Tailscale: a Raspberry Pi 4 on Ubuntu Server 26.04 LTS (64-bit), a desktop on Fedora and a laptop on Fedora.
@@ -147,3 +242,16 @@ dhmctl --collector=pi:50051 status
 ```
 
 All three agents show UP and every service shows its last result. The dashboard is at <http://pi:3000>.
+
+## Design and trade-offs
+
+- **Agents push reports over gRPC, and Prometheus only scrapes the collector.** Prometheus with node_exporter would give machine metrics with no code, but the collector has to own liveness, buffering through outages and incidents itself.
+- **The collector core is a plain class that takes events with the time passed in.** Reports, check results and clock ticks go in, and status and alerts come out, so every rule is tested with chosen times and no sleeps.
+- **An agent keeps up to 30 unsent reports and retries with backoff.** Reports from a short outage arrive late but in order. After a long outage only the newest 30 arrive, which keeps memory fixed.
+- **An agent is DOWN after 3 missed intervals and UP again after 2 on-time reports.** One late report on a busy hotspot doesn't alert, and a flapping machine doesn't alert again and again.
+- **One incident rule everywhere: open after 3 failures in a row, resolve after 2 successes.** The collector and the watchdog share it, and a service that keeps failing sends one alert, not one per check.
+- **SLO history is kept in memory in one-minute buckets and saved to one JSON file.** A database would add a service to run and back up. The cost is that the history lives on the Pi only.
+- **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
+- **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
+- **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
+- **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.

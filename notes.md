@@ -497,3 +497,6 @@
 - Release build -> compiles with optimisations on, used on the machines, while tests use the default build
 - -j2 -> compiles two files at a time, so the Pi's memory isn't filled during the build
 - authorized_keys -> the list of public keys allowed to log in as a user, here the Pi's backup key on the desktop
+
+## README
+- Mermaid -> a text format for diagrams that GitHub draws as a picture, used for the architecture diagram so it can be edited like code
