@@ -45,7 +45,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-With Bazel, which downloads its own pinned dependencies from the Bazel Central Registry:
+With Bazel, which downloads its own pinned dependencies from the Bazel Central Registry. It needs a C++ compiler and Bazelisk, which downloads the Bazel version named in `.bazelversion`. On Fedora, install it with `sudo dnf install bazelisk`. Elsewhere, take a release from <https://github.com/bazelbuild/bazelisk/releases>.
 
 ```sh
 bazelisk build //...
