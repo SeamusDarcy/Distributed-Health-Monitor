@@ -1,6 +1,16 @@
 {
-  "agents": ["laptop"],
+  "agents": ["pi", "desktop", "laptop"],
+  "slo_window": "30d",
+  "ntfy": {"url": "https://ntfy.sh", "topic": ""},
   "services": [
-    {"name": "laptop-ssh", "type": "tcp", "host": "localhost", "port": 22, "slo_target": 99}
+    {"name": "grafana", "type": "http", "url": "http://pi:3000/api/health", "slo_target": 99},
+    {"name": "caddy", "type": "http", "url": "http://pi/", "slo_target": 99},
+    {"name": "pihole-web", "type": "http", "url": "http://pi:8080/admin/", "slo_target": 99},
+    {"name": "pihole-dns", "type": "dns", "host": "pi", "port": 53, "query": "example.com", "slo_target": 99.5},
+    {"name": "pi-ssh", "type": "tcp", "host": "pi", "port": 22, "slo_target": 99},
+    {"name": "desktop-ssh", "type": "tcp", "host": "desktop", "port": 22, "slo_target": 95},
+    {"name": "laptop-ssh", "type": "tcp", "host": "laptop", "port": 22, "slo_target": 90},
+    {"name": "backup", "type": "backup", "status_file": "/var/lib/dhm-backup/backup-status.json",
+     "interval_s": 300, "slo_target": 95}
   ]
 }

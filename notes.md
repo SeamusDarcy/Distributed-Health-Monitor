@@ -487,3 +487,13 @@
 - genrule -> runs a command to make files, used here to run protoc and the gRPC plugin on monitor.proto
 - Quoted includes -> Bazel offers a dependency's headers to #include "absl/..." only, so a <absl/...> include would silently pick up the system's own copy
 - Test timeout -> .bazelrc makes short mean 10s and moderate 20s, so a hung test fails as fast as under CMake
+
+## Deploy
+- Tailscale -> a private network between the three machines, so each can reach the others wherever they are connected
+- MagicDNS -> Tailscale's name lookup, it lets pi, desktop and laptop be used as addresses on every machine
+- Real config -> config.json.example now lists the three agents and every service, addressed by Tailscale hostname
+- Empty ntfy topic -> the example leaves it blank so the collector refuses to start until a private topic is set, instead of alerting to a public one
+- DNS stub listener -> Ubuntu's own DNS helper on port 53, turned off on the Pi so Pi-hole can use that port
+- Release build -> compiles with optimisations on, used on the machines, while tests use the default build
+- -j2 -> compiles two files at a time, so the Pi's memory isn't filled during the build
+- authorized_keys -> the list of public keys allowed to log in as a user, here the Pi's backup key on the desktop
