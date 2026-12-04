@@ -276,7 +276,7 @@ Then with `sudo systemctl stop dhm-collector` at 22:56:14, so it stayed down:
 - The watchdog on the laptop failed to reach it 3 times, every 30 s, and sent `[DOWN] collector` with `Connection refused` at 22:57:44, 90 s after the stop.
 - `systemctl start` at 22:57:48 brought `[RESOLVED] collector`, "Lasted 1m", at 22:58:44.
 
-The desktop's SSH check was already failing, and each collector start forgot that its incident was open, so each start sent `[DOWN] desktop-ssh` again, about a minute later. The collector now saves its open incidents with the SLO history and reopens them on start without an alert.
+The desktop's SSH check was already failing, and each collector start forgot that its incident was open, so each start sent `[DOWN] desktop-ssh` again, about a minute later. The collector now saves its open incidents with the SLO history and reopens them on start without an alert. With that change on the Pi, a restart at 23:15:12 sent no alert in the next 150 s, and `dhmctl status` still showed desktop-ssh's incident as open.
 
 ### Send a malformed report
 
