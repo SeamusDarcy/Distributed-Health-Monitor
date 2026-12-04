@@ -87,7 +87,7 @@ Every service may also set `interval_s` (default 30) and `timeout_s` (default 5)
 
 ## Deploy
 
-The system runs on three machines joined by Tailscale: a Raspberry Pi 4 on Ubuntu Server 26.04 LTS (64-bit), a desktop on Fedora and a laptop on Fedora.
+The system runs on three machines joined by Tailscale: a Raspberry Pi 4 on Ubuntu Server 26.10 (64-bit), a desktop on Fedora and a laptop on Fedora.
 
 | Machine | Runs |
 |---|---|
