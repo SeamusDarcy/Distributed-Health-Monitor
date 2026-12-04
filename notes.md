@@ -21,6 +21,7 @@
 - Status call -> the watchdog is now given the function that calls the collector, so the test can use a fake one
 - Bazel limits -> the Bazel build now runs at most 4 jobs and uses at most 40% of RAM, because the first unlimited build on the laptop ran about 20 compile jobs at once, filled RAM and swap, and reached 97°C
 - Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
+- System DNS lookup -> the agent, watchdog and dhmctl now set GRPC_DNS_RESOLVER=native, because on the laptop gRPC's own lookup of the Tailscale name pi took 0.8 to 3 seconds and the watchdog's status call failed with Deadline Exceeded
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -498,6 +499,7 @@
 - Release build -> compiles with optimisations on, used on the machines, while tests use the default build
 - -j2 -> compiles two files at a time, so the Pi's memory isn't filled during the build
 - authorized_keys -> the list of public keys allowed to log in as a user, here the Pi's backup key on the desktop
+- GRPC_DNS_RESOLVER -> picks how gRPC looks up names, native means the system's own lookup, which knows the Tailscale names at once
 
 ## README
 - SVG -> an image format written as text, used for the architecture diagram so GitHub shows it whole at a fixed size and it can still be edited like code

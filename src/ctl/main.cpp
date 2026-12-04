@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -13,6 +14,8 @@
 ABSL_FLAG(std::string, collector, "localhost:50051", "collector address");
 
 int main(int argc, char** argv) {
+    // gRPC's own DNS lookup took up to 3s for the Tailscale name "pi", the system one answers at once
+    setenv("GRPC_DNS_RESOLVER", "native", 0);
     // the first one is the program's own name
     const std::vector<char*> args = absl::ParseCommandLine(argc, argv);
     if (args.size() != 2 || std::string(args[1]) != "status") {

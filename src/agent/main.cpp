@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -17,6 +18,8 @@ ABSL_FLAG(absl::Duration, interval, absl::Seconds(10), "time between reports, 1s
 ABSL_FLAG(std::string, disk_path, "/", "any folder on the disk to report");
 
 int main(int argc, char** argv) {
+    // gRPC's own DNS lookup took up to 3s for the Tailscale name "pi", the system one answers at once
+    setenv("GRPC_DNS_RESOLVER", "native", 0);
     absl::ParseCommandLine(argc, argv);
 
     const std::string name = absl::GetFlag(FLAGS_name);

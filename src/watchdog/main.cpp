@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cstdlib>
 #include <string>
 #include <thread>
 
@@ -18,6 +19,8 @@ ABSL_FLAG(std::string, ntfy_url, "https://ntfy.sh", "ntfy server");
 ABSL_FLAG(std::string, ntfy_topic, "", "ntfy topic the alerts go to");
 
 int main(int argc, char** argv) {
+    // gRPC's own DNS lookup took up to 3s for the Tailscale name "pi", the system one answers at once
+    setenv("GRPC_DNS_RESOLVER", "native", 0);
     absl::ParseCommandLine(argc, argv);
     absl::InitializeLog();
     absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
