@@ -23,6 +23,7 @@
 - Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
 - System DNS lookup -> the agent, watchdog and dhmctl now set GRPC_DNS_RESOLVER=native, because on the laptop gRPC's own lookup of the Tailscale name pi took 0.8 to 3 seconds and the watchdog's status call failed with Deadline Exceeded
 - Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, so the whole state reads at a glance
+- Saved incidents -> open incidents are now saved in the SLO file and reopened on start without an alert, because each collector restart on the Pi sent [DOWN] desktop-ssh again about 66 s later while the desktop was still off
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -369,10 +370,12 @@
 - std::erase_if -> deletes every item of a list or map that passes a test, used to drop old buckets 
 
 ## SLO file
-- SLO file -> where the collector keeps the buckets between runs, set with --slo_file, slo.json in the current folder unless set 
+- SLO file -> where the collector keeps the buckets and the open incidents between runs, set with --slo_file, slo.json in the current folder unless set 
 - Saving -> every 60 seconds and once more on shutdown, so a crash loses at most the last 60 seconds 
 - Temporary file and rename -> the collector writes slo.json.tmp and then renames it over slo.json, a rename can't be half done, so a crash mid-save leaves the old file whole 
 - Loading -> on start the buckets are read back and the ones older than the window are dropped, buckets of a service no longer in the config are ignored 
+- Restored incident -> an incident that was open when the collector stopped is open again after the start, with no new alert, and its resolved message counts from when it first opened, an incident of something no longer in the config is dropped, as it could never resolve 
+- Restored agent incident -> the agent starts UNKNOWN as always, and its first report resolves the incident, since the 2 on-time reports only count from DOWN 
 - Missing file -> means a first run, so history starts empty 
 - Broken file -> stops startup with an error naming the file, because starting empty would overwrite it at the next save and lose history that might still be fixed by hand 
 - Signal -> a message the system sends a program, Ctrl+C sends SIGINT and kill sends SIGTERM, by default both end the program at once without a final save 

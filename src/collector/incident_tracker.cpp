@@ -38,3 +38,15 @@ bool IncidentTracker::IsOpen(const std::string& subject) const {
     const auto found = subjects_.find(subject);
     return found != subjects_.end() && found->second.open;
 }
+
+std::map<std::string, absl::Time> IncidentTracker::OpenIncidents() const {
+    std::map<std::string, absl::Time> open;
+    for (const auto& [subject, state] : subjects_) {
+        if (state.open) open[subject] = state.opened;
+    }
+    return open;
+}
+
+void IncidentTracker::Restore(const std::string& subject, absl::Time opened) {
+    subjects_[subject] = {.open = true, .opened = opened};
+}

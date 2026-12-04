@@ -104,9 +104,8 @@ absl::Status CollectorCore::OnReport(const dhm::HealthReport& report, absl::Time
     agent.latest = report;
     agent.received = received;
     if (agent.state != dhm::AGENT_STATE_DOWN || agent.on_time_streak >= kReturnReports) {
-        if (agent.state == dhm::AGENT_STATE_DOWN) {
-            Notify(incidents_.Resolve(report.agent_name(), received));
-        }
+        // also resolves an incident restored at start, while the agent was still UNKNOWN
+        Notify(incidents_.Resolve(report.agent_name(), received));
         agent.state = dhm::AGENT_STATE_UP;
     }
     return absl::OkStatus();
@@ -233,11 +232,26 @@ dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {
     return status;
 }
 
-// the file is {"services": {"<name>": {"<minute>": [passed, failed]}}}
+bool CollectorCore::KnowsSubject(const std::string& subject) const {
+    for (const auto& [name, agent] : agents_) {
+        if (subject == name || subject == DiskSubject(name)) return true;
+    }
+    for (const auto& [name, service] : services_) {
+        if (subject == name || subject == FastBurnSubject(name)) return true;
+    }
+    return false;
+}
+
+// the file is {"services": {"<name>": {"<minute>": [passed, failed]}},
+//              "incidents": {"<subject>": <Unix seconds it opened>}}
 absl::Status CollectorCore::SaveSlo(const std::string& path) const {
     nlohmann::json services = nlohmann::json::object();
+    nlohmann::json incidents = nlohmann::json::object();
     {
         const std::lock_guard lock(mutex_);
+        for (const auto& [subject, opened] : incidents_.OpenIncidents()) {
+            incidents[subject] = absl::ToUnixSeconds(opened);
+        }
         for (const auto& [name, service] : services_) {
             nlohmann::json minutes = nlohmann::json::object();
             for (const auto& [minute, bucket] : service.buckets) {
@@ -249,7 +263,7 @@ absl::Status CollectorCore::SaveSlo(const std::string& path) const {
     const std::string temporary = path + ".tmp";
     {
         std::ofstream out(temporary, std::ios::trunc);
-        out << nlohmann::json{{"services", services}}.dump();
+        out << nlohmann::json{{"services", services}, {"incidents", incidents}}.dump();
         if (!out.flush()) {
             return absl::InternalError(absl::StrCat("could not write ", temporary));
         }
@@ -274,8 +288,14 @@ absl::Status CollectorCore::LoadSlo(const std::string& path, absl::Time now) {
     if (!in) return broken("could not be read");
 
     std::map<std::string, std::map<std::int64_t, SloBucket>> loaded;
+    std::map<std::string, absl::Time> incidents;
     try {
         const auto file = nlohmann::json::parse(text.str());
+        // a file saved before incidents were kept has none
+        const auto saved = file.value("incidents", nlohmann::json::object());
+        for (const auto& [subject, opened] : saved.items()) {
+            incidents[subject] = absl::FromUnixSeconds(opened.get<std::int64_t>());
+        }
         for (const auto& [name, minutes] : file.at("services").items()) {
             for (const auto& [minute, counts] : minutes.items()) {
                 if (counts.size() != 2) return broken("bad bucket counts");
@@ -295,6 +315,10 @@ absl::Status CollectorCore::LoadSlo(const std::string& path, absl::Time now) {
         if (service == services_.end()) continue;
         service->second.buckets = std::move(buckets);
         DropOldBuckets(service->second, now);
+    }
+    for (const auto& [subject, opened] : incidents) {
+        // an incident of something that has left the config could never resolve
+        if (KnowsSubject(subject)) incidents_.Restore(subject, opened);
     }
     return absl::OkStatus();
 }

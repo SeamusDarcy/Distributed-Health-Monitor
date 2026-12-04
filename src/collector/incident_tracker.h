@@ -22,6 +22,11 @@ public:
 
     bool IsOpen(const std::string& subject) const;
 
+    // the open incidents and when each opened, so they can be saved and restored after a restart
+    std::map<std::string, absl::Time> OpenIncidents() const;
+    // marks the subject's incident open since `opened`, without an alert
+    void Restore(const std::string& subject, absl::Time opened);
+
 private:
     struct Subject {
         bool open = false;

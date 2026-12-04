@@ -50,13 +50,13 @@ public:
     // everything the metrics endpoint serves, with `now` as for GetStatus
     std::vector<prometheus::MetricFamily> Metrics(absl::Time now) const;
 
-    // writes the SLO buckets to a temporary file and renames it over `path`, so a crash
-    // mid-save leaves the old file whole
+    // writes the SLO buckets and the open incidents to a temporary file and renames it over
+    // `path`, so a crash mid-save leaves the old file whole
     absl::Status SaveSlo(const std::string& path) const;
 
-    // reads the buckets saved in `path`, dropping those that have left the window at `now`.
-    // A missing file is fine (empty history), a file that can't be read or parsed is an error
-    // naming it
+    // reads the buckets saved in `path`, dropping those that have left the window at `now`, and
+    // reopens the saved incidents without alerting again. A missing file is fine (empty
+    // history), a file that can't be read or parsed is an error naming it
     absl::Status LoadSlo(const std::string& path, absl::Time now);
 
 private:
@@ -90,6 +90,8 @@ private:
     // incident subjects, shared by the alerts and the metrics
     static std::string DiskSubject(const std::string& agent) { return agent + " disk"; }
     static std::string FastBurnSubject(const std::string& service) { return service + " fast burn"; }
+    // whether the subject belongs to an agent or service in the config
+    bool KnowsSubject(const std::string& subject) const;
     // the results in the buckets still inside `span`
     static SloBucket Count(const ServiceState& service, absl::Time now, absl::Duration span);
     // how many checks the service may fail in one window

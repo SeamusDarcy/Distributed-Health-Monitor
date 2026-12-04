@@ -1,3 +1,5 @@
+#include <fstream>
+#include <sstream>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -216,4 +218,47 @@ TEST_F(IncidentTest, ATargetWithRoundingErrorStillOpensAtExactlyATenth) {
     ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
     ASSERT_EQ(notifier.alerts.size(), 1);
     EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
+}
+
+TEST_F(IncidentTest, OpenIncidentsSurviveARestartWithoutAlertingAgain) {
+    const std::string file = (NewFixtureRoot() / "slo.json").string();
+    ASSERT_TRUE(core.OnReport(Report(1), at).ok());  // at 1000s
+    Fail(3);                                          // web opens at 1015s
+    core.Tick(absl::FromUnixSeconds(1030));           // pi goes DOWN at 1030s
+    ASSERT_TRUE(core.SaveSlo(file).ok());
+
+    FakeNotifier after;
+    CollectorCore restarted{MakeConfig(), &after};
+    ASSERT_TRUE(restarted.LoadSlo(file, absl::FromUnixSeconds(1100)).ok());
+    for (int s : {1100, 1105, 1110}) {
+        ASSERT_TRUE(restarted.OnCheckResult("web", {.passed = false}, absl::FromUnixSeconds(s)).ok());
+    }
+    EXPECT_TRUE(after.alerts.empty());
+
+    for (int s : {1115, 1120}) {
+        ASSERT_TRUE(restarted.OnCheckResult("web", {.passed = true}, absl::FromUnixSeconds(s)).ok());
+    }
+    // pi starts UNKNOWN after the restart, so its first report brings it back
+    ASSERT_TRUE(restarted.OnReport(Report(1), absl::FromUnixSeconds(1125)).ok());
+    ASSERT_EQ(after.alerts.size(), 2);
+    EXPECT_EQ(after.alerts[0].subject, "web");
+    EXPECT_FALSE(after.alerts[0].firing);
+    EXPECT_EQ(after.alerts[0].duration, absl::Seconds(105));
+    EXPECT_EQ(after.alerts[1].subject, "pi");
+    EXPECT_FALSE(after.alerts[1].firing);
+    EXPECT_EQ(after.alerts[1].duration, absl::Seconds(95));
+}
+
+TEST_F(IncidentTest, SavedIncidentsAreOptionalAndOnesOutsideTheConfigAreDropped) {
+    const auto root = NewFixtureRoot();
+    const std::string file = (WriteFixture(root, "slo.json", R"({"services": {}})") / "slo.json").string();
+    ASSERT_TRUE(core.LoadSlo(file, at).ok());
+
+    WriteFixture(root, "slo.json", R"({"services": {}, "incidents": {"gone": 5, "web": 5}})");
+    ASSERT_TRUE(core.LoadSlo(file, at).ok());
+    EXPECT_TRUE(IncidentOpen());
+    ASSERT_TRUE(core.SaveSlo(file).ok());
+    std::stringstream saved;
+    saved << std::ifstream(file).rdbuf();
+    EXPECT_THAT(saved.str(), HasSubstr(R"("incidents":{"web":5})"));
 }
