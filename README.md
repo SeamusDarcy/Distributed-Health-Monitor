@@ -25,6 +25,16 @@ The machines reach each other by their Tailscale hostnames. Every address is a f
 | 53 | Pi-hole DNS |
 | 8080 | Pi-hole web UI |
 
+## Dashboard and alerts
+
+The Grafana dashboard on the Pi, with all three machines reporting:
+
+![Grafana dashboard: machines down, services failing and open incidents, then CPU, memory, disk and temperature per machine](docs/dashboard.png)
+
+Alerts on the phone in the ntfy app, from the first evening on the three machines. Each incident sends one `[DOWN]` and one `[RESOLVED]` with how long it lasted:
+
+<img src="docs/alerts.png" alt="ntfy alerts on a phone: DOWN and RESOLVED messages for desktop, backup, desktop-ssh and laptop-ssh" width="300">
+
 ## Build
 
 With CMake, using the system packages listed under [Deploy](#2-build-and-install). prometheus-cpp has no Ubuntu or Fedora package, so CMake downloads a pinned copy of it while configuring:
