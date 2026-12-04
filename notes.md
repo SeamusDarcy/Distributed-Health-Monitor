@@ -507,3 +507,9 @@
 
 ## README
 - SVG -> an image format written as text, used for the architecture diagram so GitHub shows it whole at a fixed size and it can still be edited like code
+
+## Failure tests
+- Failure test -> breaking one thing on purpose on the real machines, to see that it's noticed and which alerts arrive
+- SIGKILL -> ends a program at once with no chance to clean up, systemd sees a crash and starts it again 2 s later
+- systemctl stop -> ends a service on purpose, so systemd leaves it stopped
+- ntfy message log -> ntfy.sh keeps a topic's recent messages, and adding /json?poll=1 to the topic's address lists them with their times

@@ -254,3 +254,34 @@ All three agents show UP and every service shows its last result. The dashboard 
 - **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
 - **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine, downloading only prometheus-cpp, which has no package. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
 - **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.
+
+## Failure tests
+
+Run on the three machines on 4 December 2026. Times are from the ntfy topic's message log.
+
+### Stop the Pi-hole container
+
+`sudo docker stop dhm-pihole-1` on the Pi at 22:51:16.
+
+- The DNS check got `Connection refused` and the web UI check could not connect to port 8080.
+- After 3 failed checks, `[DOWN] pihole-dns` and `[DOWN] pihole-web` arrived at 22:52:35, 79 s after the stop. `dhmctl status` showed both as failed with an open incident.
+- `docker start` at 22:52:43 brought `[RESOLVED] pihole-dns` and `[RESOLVED] pihole-web` at 22:53:35, each "Lasted 1m".
+
+### Kill the collector
+
+First with `sudo systemctl kill -s KILL dhm-collector` on the Pi at 22:53:51. systemd started it again at 22:53:55, within one watchdog interval, so the watchdog sent nothing.
+
+Then with `sudo systemctl stop dhm-collector` at 22:56:14, so it stayed down:
+
+- The watchdog on the laptop failed to reach it 3 times, every 30 s, and sent `[DOWN] collector` with `Connection refused` at 22:57:44, 90 s after the stop.
+- `systemctl start` at 22:57:48 brought `[RESOLVED] collector`, "Lasted 1m", at 22:58:44.
+
+Every collector start forgets the incidents that were open. The desktop's SSH check was already failing, so each start sent `[DOWN] desktop-ssh` again, about a minute later.
+
+### Send a malformed report
+
+Two reports sent at 22:59:38 straight to the collector's `Report` RPC, one with an empty agent name and one from `laptop` with disk at 150%:
+
+- Both got `INVALID_ARGUMENT`: `agent_name: must not be empty` and `disk_used_percent: 150 is outside 0 to 100`.
+- The collector logged each one as a `rejected report` warning and kept running. The laptop's next real report was accepted 2 s later.
+- `dhm_rejected_reports_total` went up by 1 for `empty_name` and 1 for `disk_used_percent`, which the dashboard's rejected reports panel draws. A rejected report sends no alert.
