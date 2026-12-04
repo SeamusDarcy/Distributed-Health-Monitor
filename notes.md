@@ -491,9 +491,10 @@
 ## Deploy
 - Tailscale -> a private network between the three machines, so each can reach the others wherever they are connected
 - MagicDNS -> Tailscale's name lookup, it lets pi, desktop and laptop be used as addresses on every machine
-- Real config -> config.json.example now lists the three agents and every service, addressed by Tailscale hostname
+- Example config -> config.json.example is the real three-machine config, with every service addressed by its Tailscale hostname
 - Empty ntfy topic -> the example leaves it blank so the collector refuses to start until a private topic is set, instead of alerting to a public one
 - DNS stub listener -> Ubuntu's own DNS helper on port 53, turned off on the Pi so Pi-hole can use that port
+- 100.100.100.100 -> Tailscale's own resolver, it answers for the machine names and passes other names on
 - Release build -> compiles with optimisations on, used on the machines, while tests use the default build
 - -j2 -> compiles two files at a time, so the Pi's memory isn't filled during the build
 - authorized_keys -> the list of public keys allowed to log in as a user, here the Pi's backup key on the desktop

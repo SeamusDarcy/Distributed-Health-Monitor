@@ -35,9 +35,9 @@ flowchart LR
     DA -- report --> C
     PA -- report --> C
     W -- GetStatus --> C
-    C -- HTTP, DNS and TCP checks --> G
-    C -- checks --> CA
-    C -- checks --> PH
+    C -- HTTP check --> G
+    C -- HTTP check --> CA
+    C -- HTTP and DNS checks --> PH
     C -- alerts --> N
     W -- alerts --> N
     P -- scrapes :9400 --> C
@@ -59,7 +59,7 @@ The machines reach each other by their Tailscale hostnames. Every address is a f
 
 ## Build
 
-With CMake, using the system packages listed under [Deploy](#2-build-and-install):
+With CMake, using the system packages listed under [Deploy](#2-build-and-install). prometheus-cpp has no Ubuntu or Fedora package, so CMake downloads a pinned copy of it while configuring:
 
 ```sh
 cmake -S . -B build -G Ninja
@@ -94,6 +94,28 @@ Metrics are at <http://localhost:9400/metrics>. To run the Docker services on th
 echo 'GF_SECURITY_ADMIN_PASSWORD=<a password>' > .env
 PIHOLE_DNS_PORT=5354 docker compose up -d
 ```
+
+## Config
+
+The collector reads one JSON file, given with `--config`. [`systemd/config.json.example`](systemd/config.json.example) is the real three-machine config.
+
+| Field | Meaning |
+|---|---|
+| `agents` | names of the agents that may report, required |
+| `slo_window` | how far back the SLO numbers look, like `"24h"` or `"30d"`, default `"30d"` |
+| `ntfy` | `url` and `topic` for alerts, left out to send none |
+| `services` | the checks, each with a unique `name` of `a-z`, `0-9` and `-`, a `type` and an `slo_target` in percent |
+
+Each service type has its own fields:
+
+| Type | Fields |
+|---|---|
+| `http` | `url`, and `expected_status` as `[min, max]`, default `[200, 399]` |
+| `tcp` | `host` and `port` |
+| `dns` | `host`, `port` and `query`, the name to look up |
+| `backup` | `status_file`, written by `scripts/dhm-backup` |
+
+Every service may also set `interval_s` (default 30) and `timeout_s` (default 5). The collector checks the whole file at start and names the first wrong field.
 
 ## Deploy
 
@@ -156,14 +178,20 @@ sudo systemctl enable --now dhm-agent
 
 ### 4. Pi: Docker services
 
-Ubuntu's own DNS stub listens on port 53, which Pi-hole needs. Turn the stub off and point the Pi at the real resolver:
+Ubuntu's own DNS stub listens on port 53, which Pi-hole needs. Turn the stub off, give the Pi a plain `/etc/resolv.conf`, and let Tailscale manage it, so `desktop` and `laptop` still resolve:
 
 ```sh
 sudo mkdir -p /etc/systemd/resolved.conf.d
 printf '[Resolve]\nDNSStubListener=no\n' | sudo tee /etc/systemd/resolved.conf.d/pihole.conf
-sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
 sudo systemctl restart systemd-resolved
+sudo rm /etc/resolv.conf
+echo 'nameserver 1.1.1.1' | sudo tee /etc/resolv.conf
+sudo systemctl restart tailscaled
+cat /etc/resolv.conf    # should now name 100.100.100.100
+ping -c 1 desktop
 ```
+
+With a plain file Tailscale writes its own resolver, 100.100.100.100, into `/etc/resolv.conf`. It answers for the Tailscale hostnames and passes every other name on to 1.1.1.1.
 
 Then start the services from the repository folder:
 
@@ -229,7 +257,10 @@ sudo cp systemd/backup.env.example /etc/dhm/backup.env
 sudo -u dhm-backup restic --repo sftp:dhm-backup@desktop:/srv/restic/dhm \
     --password-file /etc/dhm/restic-password init
 sudo systemctl enable --now dhm-backup.timer
+sudo systemctl start dhm-backup    # first run now, so the backup check has a result
 ```
+
+Put the files to back up in `/srv/dhm`. The timer backs that folder up every night at 02:00.
 
 Keep a copy of `/etc/dhm/restic-password` off the Pi: without it the snapshots can't be restored.
 
@@ -238,7 +269,7 @@ Keep a copy of `/etc/dhm/restic-password` off the Pi: without it the snapshots c
 From the laptop:
 
 ```sh
-dhmctl --collector=pi:50051 status
+dhmctl status --collector=pi:50051
 ```
 
 All three agents show UP and every service shows its last result. The dashboard is at <http://pi:3000>.
@@ -253,5 +284,5 @@ All three agents show UP and every service shows its last result. The dashboard 
 - **SLO history is kept in memory in one-minute buckets and saved to one JSON file.** A database would add a service to run and back up. The cost is that the history lives on the Pi only.
 - **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
 - **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
-- **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
+- **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine, downloading only prometheus-cpp, which has no package. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
 - **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.
