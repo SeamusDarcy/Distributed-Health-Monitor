@@ -22,6 +22,7 @@
 - Bazel limits -> the Bazel build now runs at most 4 jobs and uses at most 40% of RAM, because the first unlimited build on the laptop ran about 20 compile jobs at once, filled RAM and swap, and reached 97°C
 - Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
 - System DNS lookup -> the agent, watchdog and dhmctl now set GRPC_DNS_RESOLVER=native, because on the laptop gRPC's own lookup of the Tailscale name pi took 0.8 to 3 seconds and the watchdog's status call failed with Deadline Exceeded
+- Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, because the boxes were hard to read at a glance
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -445,6 +446,8 @@
 - .env -> file Compose reads settings from, kept out of git, it holds GF_SECURITY_ADMIN_PASSWORD, the password for the admin user, and Compose refuses to run without it 
 - First start only -> Grafana saves the admin password in its volume when the volume is new, so changing .env later doesn't change it 
 - Dashboard test -> reads the dashboard file and checks every query in it uses a metric the collector exports, so a misspelled metric name can't leave a panel empty 
+- Count panel -> one big number, like count(dhm_check_success == 0) or vector(0), green at 0 and red from 1, the or vector(0) shows 0 instead of no data when nothing matches
+- Merge transformation -> joins several queries into one table row per machine or service, so state and uptime sit side by side
 
 ## Watchdog
 - Watchdog -> a small program on a different machine that checks the collector, because the collector can't report its own death

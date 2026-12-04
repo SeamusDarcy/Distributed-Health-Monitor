@@ -11,7 +11,7 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Service status",
+      "title": "Machines down",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -19,8 +19,8 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 16,
-        "h": 6
+        "w": 8,
+        "h": 4
       },
       "targets": [
         {
@@ -29,40 +29,37 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_check_success",
-          "legendFormat": "{{service}}",
+          "expr": "count(dhm_agent_up != 1) or vector(0)",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "1": {
-                  "text": "PASSING",
-                  "color": "green"
-                },
-                "0": {
-                  "text": "FAILING",
-                  "color": "red"
-                }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
-            }
-          ],
+            ]
+          },
           "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+            "mode": "thresholds"
           }
         },
         "overrides": []
       },
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
+        "justifyMode": "center",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -73,16 +70,16 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Open incidents",
+      "title": "Services failing",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 16,
+        "x": 8,
         "y": 0,
         "w": 8,
-        "h": 6
+        "h": 4
       },
       "targets": [
         {
@@ -91,37 +88,37 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_incident_open == 1",
-          "legendFormat": "{{subject}}",
+          "expr": "count(dhm_check_success == 0) or vector(0)",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "1": {
-                  "text": "OPEN",
-                  "color": "red"
-                }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
-            }
-          ],
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+            ]
           },
-          "noValue": "none"
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
+        "justifyMode": "center",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -132,16 +129,16 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Agent state",
+      "title": "Open incidents",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 12,
-        "h": 5
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
       },
       "targets": [
         {
@@ -150,44 +147,37 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_agent_up",
-          "legendFormat": "{{agent}}",
+          "expr": "count(dhm_incident_open == 1) or vector(0)",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                },
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "-1": {
-                  "text": "UNKNOWN",
-                  "color": "gray"
-                }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
-            }
-          ],
+            ]
+          },
           "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+            "mode": "thresholds"
           }
         },
         "overrides": []
       },
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
+        "justifyMode": "center",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -197,17 +187,17 @@
     },
     {
       "id": 4,
-      "type": "stat",
-      "title": "Machine uptime",
+      "type": "table",
+      "title": "Machines",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 6,
-        "w": 12,
-        "h": 5
+        "x": 0,
+        "y": 4,
+        "w": 7,
+        "h": 9
       },
       "targets": [
         {
@@ -216,35 +206,350 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_agent_uptime_seconds",
-          "legendFormat": "{{agent}}",
+          "expr": "dhm_agent_up",
+          "legendFormat": "",
           "instant": true,
-          "range": false
+          "range": false,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "dhm_agent_uptime_seconds",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "agent": "Machine",
+              "Value #A": "State",
+              "Value #B": "Up for"
+            },
+            "indexByName": {
+              "agent": 0,
+              "Value #A": 1,
+              "Value #B": 2
+            }
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+          "custom": {
+            "align": "left"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "UP",
+                        "color": "green"
+                      },
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red"
+                      },
+                      "-1": {
+                        "text": "UNKNOWN",
+                        "color": "text"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up for"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
         }
       }
     },
     {
       "id": 5,
+      "type": "table",
+      "title": "Services",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 7,
+        "y": 4,
+        "w": 11,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "dhm_check_success",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "max by (service) (dhm_slo_uptime_percent)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "max by (service) (dhm_slo_target_percent)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "service": "Service",
+              "Value #A": "Status",
+              "Value #B": "Uptime",
+              "Value #C": "Target"
+            },
+            "indexByName": {
+              "service": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "PASSING",
+                        "color": "green"
+                      },
+                      "0": {
+                        "text": "FAILING",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uptime"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Open incidents",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "dhm_incident_open == 1",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "Value": true
+            },
+            "renameByName": {
+              "subject": "Subject"
+            },
+            "indexByName": {
+              "subject": 0
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "No open incidents"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 7,
       "type": "timeseries",
       "title": "CPU",
       "datasource": {
@@ -253,7 +558,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 13,
         "w": 12,
         "h": 7
       },
@@ -277,7 +582,7 @@
       "options": {}
     },
     {
-      "id": 6,
+      "id": 8,
       "type": "timeseries",
       "title": "Memory used",
       "datasource": {
@@ -286,7 +591,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 11,
+        "y": 13,
         "w": 12,
         "h": 7
       },
@@ -310,7 +615,7 @@
       "options": {}
     },
     {
-      "id": 7,
+      "id": 9,
       "type": "timeseries",
       "title": "Disk used",
       "datasource": {
@@ -319,7 +624,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 20,
         "w": 12,
         "h": 7
       },
@@ -343,7 +648,7 @@
       "options": {}
     },
     {
-      "id": 8,
+      "id": 10,
       "type": "timeseries",
       "title": "Temperature",
       "datasource": {
@@ -352,7 +657,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 18,
+        "y": 20,
         "w": 12,
         "h": 7
       },
@@ -376,75 +681,7 @@
       "options": {}
     },
     {
-      "id": 9,
-      "type": "table",
-      "title": "Uptime against SLO target",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 25,
-        "w": 24,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "refId": "A",
-          "expr": "max by (service) (dhm_slo_uptime_percent)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "refId": "B",
-          "expr": "max by (service) (dhm_slo_target_percent)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {},
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "renameByName": {
-              "service": "Service",
-              "Value #A": "Uptime",
-              "Value #B": "Target"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 10,
+      "id": 11,
       "type": "timeseries",
       "title": "Error budget remaining",
       "datasource": {
@@ -453,7 +690,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 27,
         "w": 12,
         "h": 7
       },
@@ -477,7 +714,7 @@
       "options": {}
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "timeseries",
       "title": "Burn rate (last hour)",
       "datasource": {
@@ -486,7 +723,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 27,
         "w": 12,
         "h": 7
       },
