@@ -23,6 +23,7 @@
 - Abseil includes -> now written with quotes, because the first Bazel build on the laptop compiled against Fedora's system Abseil headers and the tests then failed to link with undefined NotFoundError
 - System DNS lookup -> the agent, watchdog and dhmctl now set GRPC_DNS_RESOLVER=native, because on the laptop gRPC's own lookup of the Tailscale name pi took 0.8 to 3 seconds and the watchdog's status call failed with Deadline Exceeded
 - Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, so the whole state reads at a glance
+- Machines table -> both queries are now max by (agent), because on the Pi's dashboard each machine showed twice, its state on one row and its uptime on another, as the different metric names stopped the merge joining them
 - Saved incidents -> open incidents are now saved in the SLO file and reopened on start without an alert, because each collector restart on the Pi sent [DOWN] desktop-ssh again about 66 s later while the desktop was still off
 
 ## Compose security

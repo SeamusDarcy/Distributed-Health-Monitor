@@ -206,7 +206,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_agent_up",
+          "expr": "max by (agent) (dhm_agent_up)",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -218,7 +218,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "dhm_agent_uptime_seconds",
+          "expr": "max by (agent) (dhm_agent_uptime_seconds)",
           "legendFormat": "",
           "instant": true,
           "range": false,
