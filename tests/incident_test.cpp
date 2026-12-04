@@ -249,12 +249,17 @@ TEST_F(IncidentTest, OpenIncidentsSurviveARestartWithoutAlertingAgain) {
     EXPECT_EQ(after.alerts[1].duration, absl::Seconds(95));
 }
 
-TEST_F(IncidentTest, SavedIncidentsAreOptionalAndOnesOutsideTheConfigAreDropped) {
-    const auto root = NewFixtureRoot();
-    const std::string file = (WriteFixture(root, "slo.json", R"({"services": {}})") / "slo.json").string();
+TEST_F(IncidentTest, AFileSavedBeforeIncidentsWereKeptStillLoads) {
+    const std::string file =
+        (WriteFixture(NewFixtureRoot(), "slo.json", R"({"services": {}})") / "slo.json").string();
     ASSERT_TRUE(core.LoadSlo(file, at).ok());
+    EXPECT_FALSE(IncidentOpen());
+}
 
-    WriteFixture(root, "slo.json", R"({"services": {}, "incidents": {"gone": 5, "web": 5}})");
+TEST_F(IncidentTest, ASavedIncidentOutsideTheConfigIsDropped) {
+    const std::string file = (WriteFixture(NewFixtureRoot(), "slo.json",
+                                           R"({"services": {}, "incidents": {"gone": 5, "web": 5}})") /
+                              "slo.json").string();
     ASSERT_TRUE(core.LoadSlo(file, at).ok());
     EXPECT_TRUE(IncidentOpen());
     ASSERT_TRUE(core.SaveSlo(file).ok());

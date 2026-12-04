@@ -374,7 +374,8 @@
 - Saving -> every 60 seconds and once more on shutdown, so a crash loses at most the last 60 seconds 
 - Temporary file and rename -> the collector writes slo.json.tmp and then renames it over slo.json, a rename can't be half done, so a crash mid-save leaves the old file whole 
 - Loading -> on start the buckets are read back and the ones older than the window are dropped, buckets of a service no longer in the config are ignored 
-- Restored incident -> an incident that was open when the collector stopped is open again after the start, with no new alert, and its resolved message counts from when it first opened, an incident of something no longer in the config is dropped, as it could never resolve 
+- Restored incident -> an incident that was open at the last save is open again after the start, with no new alert, and its resolved message counts from when it first opened 
+- Dropped incident -> a saved incident of something no longer in the config is left out on load, as it could never resolve 
 - Restored agent incident -> the agent starts UNKNOWN as always, and its first report resolves the incident, since the 2 on-time reports only count from DOWN 
 - Missing file -> means a first run, so history starts empty 
 - Broken file -> stops startup with an error naming the file, because starting empty would overwrite it at the next save and lose history that might still be fixed by hand 
@@ -513,6 +514,6 @@
 
 ## Failure tests
 - Failure test -> breaking one thing on purpose on the real machines, to see that it's noticed and which alerts arrive
-- SIGKILL -> ends a program at once with no chance to clean up, systemd sees a crash and starts it again 2 s later
+- SIGKILL -> ends a program at once with no chance to clean up, systemd sees a crash and starts it again after waiting 2 s, set by RestartSec
 - systemctl stop -> ends a service on purpose, so systemd leaves it stopped
 - ntfy message log -> ntfy.sh keeps a topic's recent messages, and adding /json?poll=1 to the topic's address lists them with their times
