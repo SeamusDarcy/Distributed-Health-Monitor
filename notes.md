@@ -500,4 +500,4 @@
 - authorized_keys -> the list of public keys allowed to log in as a user, here the Pi's backup key on the desktop
 
 ## README
-- Mermaid -> a text format for diagrams that GitHub draws as a picture, used for the architecture diagram so it can be edited like code
+- SVG -> an image format written as text, used for the architecture diagram so GitHub shows it whole at a fixed size and it can still be edited like code

@@ -11,39 +11,7 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph laptop
-        LA[agent]
-        W[watchdog]
-    end
-    subgraph desktop
-        DA[agent]
-        R[(restic repository)]
-    end
-    subgraph pi
-        PA[agent]
-        C[collector]
-        P[Prometheus]
-        G[Grafana]
-        PH[Pi-hole]
-        CA[Caddy]
-        B[backup timer]
-    end
-    N[ntfy] --> Phone[phone]
-    LA -- report --> C
-    DA -- report --> C
-    PA -- report --> C
-    W -- GetStatus --> C
-    C -- HTTP check --> G
-    C -- HTTP check --> CA
-    C -- HTTP and DNS checks --> PH
-    C -- alerts --> N
-    W -- alerts --> N
-    P -- scrapes :9400 --> C
-    G -- queries --> P
-    B -- SFTP --> R
-```
+![Architecture: agents on the laptop, desktop and Pi report to the collector on the Pi](docs/architecture.svg)
 
 The machines reach each other by their Tailscale hostnames. Every address is a flag or config value, so the same binaries also run on one machine on localhost.
 
