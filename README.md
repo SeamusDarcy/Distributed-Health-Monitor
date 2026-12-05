@@ -267,7 +267,7 @@ All three agents show UP and every service shows its last result. The dashboard 
 
 ## Failure tests
 
-Run on the three machines on 4 December 2026. Times are from the ntfy topic's message log.
+Run on the three machines. Times are from the ntfy topic's message log.
 
 ### Stop the Pi-hole container
 
