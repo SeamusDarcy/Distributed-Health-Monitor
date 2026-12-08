@@ -456,6 +456,8 @@
 - Count panel -> one big number, like count(dhm_check_success == 0) or vector(0), green at 0 and red from 1, the or vector(0) shows 0 instead of no data when nothing matches
 - Merge transformation -> joins several queries into one table row per machine or service, so state and uptime sit side by side
 - increase() -> how much a counter went up over a time span, like increase(dhm_rejected_reports_total[1h]) for the rejected reports panel, it ignores the drop to 0 when the collector restarts
+- Threshold lines -> dashed lines drawn across a graph at fixed values, the burn rate panel has one at 6 and one at 14.4, so a line crossing them shows a burn alert's rate line
+- legendFormat -> the name each line gets in a panel, {{service}} {{window}} on the burn rate panel so web 1h and web 6h are told apart
 
 ## Watchdog
 - Watchdog -> a small program on a different machine that checks the collector, because the collector can't report its own death
