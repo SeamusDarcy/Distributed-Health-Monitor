@@ -25,6 +25,7 @@
 - Dashboard layout -> the top of the dashboard is now three counts and three tables instead of one coloured box per service, machine and incident, so the whole state reads at a glance
 - Machines table -> both queries are now max by (agent), because on the Pi's dashboard each machine showed twice, its state on one row and its uptime on another, as the different metric names stopped the merge joining them
 - Saved incidents -> open incidents are now saved in the SLO file and reopened on start without an alert, because each collector restart on the Pi sent [DOWN] desktop-ssh again about 66 s later while the desktop was still off
+- Fast burn rule -> now opens at 2% of the budget in the last hour while the last 5 minutes burn at 14.4 or more, instead of at 10% in the last hour, because the 10% line can only be reached for targets above about 98.6%, so the 95% and 90% services were never covered
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -412,8 +413,8 @@
 - Hysteresis -> using a higher line to open than to resolve, so a disk hovering around one number doesn't keep alerting 
 
 ## Fast burn alerts
-- Fast burn -> the failures in the last hour have reached 10% of the error budget for the whole window, so the service is using it up quickly 
-- Fast burn incident -> subject like web fast burn, opens and resolves as soon as the count crosses the line, as an hour of results is already more than one blip 
+- Fast burn -> the failures in the last hour have reached 2% of the error budget for the whole window and the last 5 minutes are still burning at 14.4 or more, so the service is using it up quickly 
+- Fast burn incident -> subject like web fast burn, opens and resolves as soon as either window crosses its line, as an hour of results is already more than one blip 
 - Checked on Tick -> also checked once a second, because failures leave the last hour with time even if no new result arrives 
 - No budget -> with a 100% target a single failure is a fast burn, and no failures never is 
 
@@ -521,3 +522,10 @@
 - SIGKILL -> ends a program at once with no chance to clean up, systemd sees a crash and starts it again after waiting 2 s, set by RestartSec
 - systemctl stop -> ends a service on purpose, so systemd leaves it stopped
 - ntfy message log -> ntfy.sh keeps a topic's recent messages, and adding /json?poll=1 to the topic's address lists them with their times
+
+## Multi-window burn-rate alerts
+- Burn rule -> one row of a small table, a name, a long window with a share of the budget, and a short window with a burn rate, one function checks every row
+- Long window -> counts failed checks against a share of the budget, so one failure just after the first start isn't read as a 100% failure ratio over the hour
+- Short window -> the burn rate over the last few minutes, so the alert resolves soon after the failures stop instead of when they leave the long window
+- Short window length -> at least 2 check intervals, so the 5-minute backup check always has a result in its window and doesn't resolve and reopen between checks
+- Empty short window -> counts as below the line, since checks that have stopped can't prove a service is still burning

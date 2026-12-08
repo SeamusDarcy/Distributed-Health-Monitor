@@ -81,7 +81,7 @@ std::vector<MetricFamily> CollectorCore::Metrics(absl::Time now) const {
         Add(budget, by_service, slo.budget_remaining_percent());
         if (slo.has_burn_rate_1h()) Add(burn, by_service, slo.burn_rate_1h());
         add_incident(name);
-        add_incident(FastBurnSubject(name));
+        for (const BurnRule& rule : kBurnRules) add_incident(BurnSubject(name, rule));
     }
     return {up,      cpu,        memory,   disk,   temperature, uptime, rejected,
             success, duration,   slo_uptime, target, budget,    burn,   incident};

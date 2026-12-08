@@ -87,19 +87,39 @@ private:
         std::string message;
     };
 
+    // a burn incident opens when the failures in the long span reach `share` of the window's
+    // budget and the burn rate over the short span is at least `burn_rate`, and resolves as soon
+    // as either is below its line
+    struct BurnRule {
+        const char* name;  // ends the incident's subject, as in "web fast burn"
+        absl::Duration long_span;
+        double share;
+        double burn_rate;
+        absl::Duration short_span;
+    };
+    // the paging rules of Google's SRE Workbook
+    static constexpr BurnRule kBurnRules[] = {
+        {"fast burn", absl::Hours(1), 0.02, 14.4, absl::Minutes(5)},
+    };
+
     // incident subjects, shared by the alerts and the metrics
     static std::string DiskSubject(const std::string& agent) { return agent + " disk"; }
-    static std::string FastBurnSubject(const std::string& service) { return service + " fast burn"; }
+    static std::string BurnSubject(const std::string& service, const BurnRule& rule) {
+        return service + " " + rule.name;
+    }
     // whether the subject belongs to an agent or service in the config
     bool KnowsSubject(const std::string& subject) const;
     // the results in the buckets still inside `span`
     static SloBucket Count(const ServiceState& service, absl::Time now, absl::Duration span);
     // how many checks the service may fail in one window
     double Budget(const ServiceState& service) const;
+    // the failure ratio in `span` over the ratio the target allows, none with no results in it
+    static std::optional<double> BurnRate(const ServiceState& service, absl::Time now,
+                                          absl::Duration span);
     // opens or resolves the incident for a machine's disk
     void CheckDisk(const dhm::HealthReport& report, absl::Time at);
-    // opens or resolves the incident for a service using up its budget quickly
-    void CheckFastBurn(const ServiceState& service, absl::Time now);
+    // opens or resolves the service's incident for one burn rule
+    void CheckBurn(const ServiceState& service, const BurnRule& rule, absl::Time now);
     // sends the alert, if there is one
     void Notify(const std::optional<Alert>& alert) const;
     void DropOldBuckets(ServiceState& service, absl::Time now);

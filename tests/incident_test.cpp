@@ -27,8 +27,8 @@ protected:
         service.name = "web";
         service.type = "tcp";
         service.slo_target = 99;
-        // 10000 expected checks in 24h, so the budget is 100 failures and a fast burn is 10
-        service.interval = absl::Milliseconds(8640);
+        // 100000 expected checks in 24h, so the budget is 1000 failures and a fast burn is 20
+        service.interval = absl::Milliseconds(864);
         config.slo_window = absl::Hours(24);
         config.services = {service};
         return config;
@@ -173,28 +173,61 @@ TEST_F(IncidentTest, ADiskAtNinetyForThreeReportsAlertsAndTwoBelowEightyFiveReso
     EXPECT_FALSE(notifier.alerts[1].firing);
 }
 
-TEST_F(IncidentTest, AFastBurnOpensAtATenthOfTheBudgetAndResolvesWhenTheHourPasses) {
-    Fail(9);
+TEST_F(IncidentTest, AFastBurnOpensAtTwoPercentOfTheBudgetWhileTheLastFiveMinutesBurnToo) {
+    Fail(19);
     EXPECT_TRUE(About("web fast burn").empty());
 
-    Fail();
+    Fail();  // at 1100s
     ASSERT_EQ(About("web fast burn").size(), 1);
     EXPECT_TRUE(About("web fast burn")[0].firing);
+    EXPECT_EQ(About("web fast burn")[0].error, "20 failed checks in the last 1h, the budget is 1000");
 
-    // the service's own incident resolves, the fast burn doesn't
-    Pass(2);
-    EXPECT_EQ(About("web").size(), 2);
-    EXPECT_EQ(About("web fast burn").size(), 1);
+    // the minute holding the last failures starts at 1080s and leaves the short window at 1380s,
+    // so one pass then resolves it while the hour still holds all 20
+    at = absl::FromUnixSeconds(1375);
+    Pass();
+    ASSERT_EQ(About("web fast burn").size(), 2);
+    EXPECT_FALSE(About("web fast burn")[1].firing);
+    EXPECT_EQ(About("web fast burn")[1].duration, absl::Seconds(280));
 
-    // the failures are in the minutes starting at 960s and 1020s, so the first leaves at 4560s
-    core.Tick(absl::FromUnixSeconds(4559));
+    // 1 failure in 7 results is a burn rate of 14.3, and 2 in 8 is 25
+    Pass(5);
+    Fail();
+    EXPECT_EQ(About("web fast burn").size(), 2);
+    Fail();
+    ASSERT_EQ(About("web fast burn").size(), 3);
+    EXPECT_TRUE(About("web fast burn")[2].firing);
+}
+
+TEST_F(IncidentTest, AShortWindowWithNoResultsIsBelowTheLine) {
+    Fail(20);  // the last failure is in the minute starting at 1080s
+    core.Tick(absl::FromUnixSeconds(1379));
     EXPECT_EQ(About("web fast burn").size(), 1);
-    core.Tick(absl::FromUnixSeconds(4560));
+    core.Tick(absl::FromUnixSeconds(1380));
     ASSERT_EQ(About("web fast burn").size(), 2);
     EXPECT_FALSE(About("web fast burn")[1].firing);
 }
 
-TEST_F(IncidentTest, WithNoBudgetOneFailureIsAFastBurnAndNoneIsNot) {
+TEST_F(IncidentTest, AShortWindowIsAtLeastTwoCheckIntervals) {
+    Config config = MakeConfig();
+    config.slo_window = absl::Hours(24 * 30);
+    config.services[0].slo_target = 95;
+    config.services[0].interval = absl::Seconds(300);  // a budget of 432, so a fast burn is 9
+    CollectorCore slow(config, &notifier);
+    for (int i = 0; i < 9; ++i) {
+        const absl::Time when = absl::FromUnixSeconds(60030 + 300 * i);
+        ASSERT_TRUE(slow.OnCheckResult("web", {.passed = false}, when).ok());
+    }
+    ASSERT_EQ(About("web fast burn").size(), 1);
+
+    // the last failure's minute starts at 62400s, so a 5-minute window would be empty at 62700s
+    slow.Tick(absl::FromUnixSeconds(62999));
+    EXPECT_EQ(About("web fast burn").size(), 1);
+    slow.Tick(absl::FromUnixSeconds(63000));
+    EXPECT_EQ(About("web fast burn").size(), 2);
+}
+
+TEST_F(IncidentTest, WithNoBudgetOneFailureIsABurnAndNoneIsNot) {
     Config config = MakeConfig();
     config.services[0].slo_target = 100;
     CollectorCore strict(config, &notifier);
@@ -208,16 +241,15 @@ TEST_F(IncidentTest, WithNoBudgetOneFailureIsAFastBurnAndNoneIsNot) {
     EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
 }
 
-TEST_F(IncidentTest, ATargetWithRoundingErrorStillOpensAtExactlyATenth) {
+TEST_F(IncidentTest, ATargetWithRoundingErrorStillOpensAtExactlyTwoPercent) {
     Config config = MakeConfig();
-    config.services[0].slo_target = 99.8;  // a budget of 20, worked out as a hair more
+    config.services[0].slo_target = 99.8;  // a fast burn line of 4, worked out as a hair more
     CollectorCore rounded(config, &notifier);
 
+    for (int i = 0; i < 3; ++i) ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
+    EXPECT_TRUE(About("web fast burn").empty());
     ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
-    EXPECT_TRUE(notifier.alerts.empty());
-    ASSERT_TRUE(rounded.OnCheckResult("web", {.passed = false}, at).ok());
-    ASSERT_EQ(notifier.alerts.size(), 1);
-    EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
+    EXPECT_EQ(About("web fast burn").size(), 1);
 }
 
 TEST_F(IncidentTest, OpenIncidentsSurviveARestartWithoutAlertingAgain) {

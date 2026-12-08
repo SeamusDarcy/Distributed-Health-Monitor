@@ -1,5 +1,6 @@
 #include "collector_core.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -22,8 +23,6 @@ constexpr int kReturnReports = 2;
 // as a success, so a disk hovering around one line can't keep alerting
 constexpr double kDiskFullPercent = 90;
 constexpr double kDiskClearPercent = 85;
-// a fast burn is this share of the window's budget failed within the burn span
-constexpr double kFastBurnShare = 0.1;
 // targets like 99.8 have no exact binary form, so the line can come out a hair above a whole number
 constexpr double kRounding = 1e-9;
 
@@ -35,8 +34,6 @@ bool IsLateOrDuplicate(std::uint64_t seq, std::uint64_t latest) {
 
 // written so that NaN fails too
 bool IsPercent(double value) { return value >= 0 && value <= 100; }
-
-constexpr absl::Duration kBurnSpan = absl::Hours(1);
 
 std::int64_t MinuteOf(absl::Time t) { return absl::ToUnixSeconds(t) / 60; }
 
@@ -124,7 +121,7 @@ absl::Status CollectorCore::OnCheckResult(const std::string& service, const Chec
     SloBucket& bucket = service_state.buckets[MinuteOf(at)];
     ++(result.passed ? bucket.passed : bucket.failed);
     Notify(incidents_.OnResult(service, result.passed, result.error, at));
-    CheckFastBurn(service_state, at);
+    for (const BurnRule& rule : kBurnRules) CheckBurn(service_state, rule, at);
     return absl::OkStatus();
 }
 
@@ -142,8 +139,8 @@ void CollectorCore::Tick(absl::Time now) {
     }
     for (auto& [name, service] : services_) {
         DropOldBuckets(service, now);
-        // failures leave the last hour with time, not only when a result arrives
-        CheckFastBurn(service, now);
+        // failures leave the windows with time, not only when a result arrives
+        for (const BurnRule& rule : kBurnRules) CheckBurn(service, rule, now);
     }
 }
 
@@ -155,15 +152,21 @@ void CollectorCore::CheckDisk(const dhm::HealthReport& report, absl::Time at) {
                                absl::StrCat("disk ", used, "% used"), at));
 }
 
-void CollectorCore::CheckFastBurn(const ServiceState& service, absl::Time now) {
-    const std::string subject = FastBurnSubject(service.config.name);
-    const int failed = Count(service, now, kBurnSpan).failed;
+void CollectorCore::CheckBurn(const ServiceState& service, const BurnRule& rule, absl::Time now) {
+    const std::string subject = BurnSubject(service.config.name, rule);
+    const int failed = Count(service, now, rule.long_span).failed;
     const double budget = Budget(service);
-    // a 100% target has no budget, so any failure is a fast burn, but none is not
-    if (failed > 0 && failed >= kFastBurnShare * budget - kRounding) {
-        Notify(incidents_.Open(
-            subject, absl::StrCat(failed, " failed checks in the last hour, the budget is ", budget),
-            now));
+    // at least 2 checks long, so a slow check always has a result in it
+    const auto short_rate =
+        BurnRate(service, now, std::max(rule.short_span, 2 * service.config.interval));
+    // a 100% target has no budget, so any failure in both windows is a burn, but none is not
+    if (failed > 0 && failed >= rule.share * budget - kRounding && short_rate &&
+        *short_rate >= rule.burn_rate - kRounding) {
+        Notify(incidents_.Open(subject,
+                               absl::StrCat(failed, " failed checks in the last ",
+                                            absl::FormatDuration(rule.long_span),
+                                            ", the budget is ", budget),
+                               now));
     } else {
         Notify(incidents_.Resolve(subject, now));
     }
@@ -185,6 +188,13 @@ double CollectorCore::Budget(const ServiceState& service) const {
            absl::FDivDuration(slo_window_, service.config.interval) / 100;
 }
 
+std::optional<double> CollectorCore::BurnRate(const ServiceState& service, absl::Time now,
+                                              absl::Duration span) {
+    const auto [passed, failed] = Count(service, now, span);
+    if (passed + failed == 0) return std::nullopt;
+    return Over(static_cast<double>(failed) / (passed + failed), 1 - service.config.slo_target / 100);
+}
+
 void CollectorCore::Notify(const std::optional<Alert>& alert) const {
     if (alert && notifier_) notifier_->Send(*alert);
 }
@@ -195,13 +205,9 @@ void CollectorCore::DropOldBuckets(ServiceState& service, absl::Time now) {
 
 void CollectorCore::FillSlo(const ServiceState& service, absl::Time now, dhm::ServiceStatus& entry) const {
     const auto [passed, failed] = Count(service, now, slo_window_);
-    const auto [hour_passed, hour_failed] = Count(service, now, kBurnSpan);
-    const double allowed = 1 - service.config.slo_target / 100;
     if (passed + failed > 0) entry.set_uptime_percent(100.0 * passed / (passed + failed));
     entry.set_budget_remaining_percent(100 * (1 - Over(failed, Budget(service))));
-    if (hour_passed + hour_failed > 0) {
-        entry.set_burn_rate_1h(Over(static_cast<double>(hour_failed) / (hour_passed + hour_failed), allowed));
-    }
+    if (const auto rate = BurnRate(service, now, absl::Hours(1))) entry.set_burn_rate_1h(*rate);
 }
 
 dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {
@@ -237,7 +243,10 @@ bool CollectorCore::KnowsSubject(const std::string& subject) const {
         if (subject == name || subject == DiskSubject(name)) return true;
     }
     for (const auto& [name, service] : services_) {
-        if (subject == name || subject == FastBurnSubject(name)) return true;
+        if (subject == name) return true;
+        for (const BurnRule& rule : kBurnRules) {
+            if (subject == BurnSubject(name, rule)) return true;
+        }
     }
     return false;
 }
