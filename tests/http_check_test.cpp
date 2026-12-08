@@ -138,16 +138,24 @@ TEST(HttpCheck, SendsTheTokenFileAsABearerHeaderWithoutItsNewline) {
     EXPECT_THAT(server.last_request(), HasSubstr("Authorization: Bearer secret-token\r\n"));
 }
 
-TEST(HttpCheck, MissingOrEmptyTokenFileFailsNamingThePathWithoutARequest) {
+TEST(HttpCheck, MissingTokenFileFailsNamingThePathWithoutARequest) {
+    FakeHttpServer server(200);
+    const auto missing = NewFixtureRoot() / "missing";
+
+    const CheckResult result = CheckHttp(server.url(), 200, 399, absl::Seconds(2), missing);
+
+    EXPECT_FALSE(result.passed);
+    EXPECT_EQ(result.error, "can't read token file " + missing.string());
+    EXPECT_EQ(server.requests(), 0);
+}
+
+TEST(HttpCheck, EmptyTokenFileFailsNamingThePathWithoutARequest) {
     FakeHttpServer server(200);
     const auto root = WriteFixture(NewFixtureRoot(), "empty", "\n");
 
-    const CheckResult missing = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "missing");
-    const CheckResult empty = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "empty");
+    const CheckResult result = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "empty");
 
-    EXPECT_FALSE(missing.passed);
-    EXPECT_EQ(missing.error, "can't read token file " + (root / "missing").string());
-    EXPECT_FALSE(empty.passed);
-    EXPECT_EQ(empty.error, "token file " + (root / "empty").string() + " is empty");
+    EXPECT_FALSE(result.passed);
+    EXPECT_EQ(result.error, "token file " + (root / "empty").string() + " is empty");
     EXPECT_EQ(server.requests(), 0);
 }

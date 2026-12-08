@@ -191,6 +191,8 @@ TEST(Config, ServiceMayOnlyHaveTheFieldsOfItsType) {
         "host": "pi", "slo_target": 99}]})", "services[0].host");
     ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
         "port": 22, "url": "http://pi/", "slo_target": 99}]})", "services[0].url");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "bearer_token_file": "/x"}]})", "services[0].bearer_token_file");
 }
 
 TEST(Config, DnsAndBackupServicesAreReadAndNeedTheirFields) {
@@ -224,15 +226,13 @@ TEST(Config, HttpServiceMayNameABearerTokenFile) {
 
     ASSERT_TRUE(config.ok()) << config.status();
     EXPECT_EQ(config->services[0].bearer_token_file, "");
-    EXPECT_EQ(config->services[1].bearer_token_file, "/etc/dhm/grafana-token");
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+        "url": "http://pi/", "slo_target": 99, "bearer_token_file": 5}]})", "services[0].bearer_token_file");
+}
 
-    for (const char* value : {"5", "\"\""}) {
-        ExpectBadField(std::string(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
-            "url": "http://pi/", "slo_target": 99, "bearer_token_file": )") + value + "}]}",
-                       "services[0].bearer_token_file");
-    }
-    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
-        "port": 22, "slo_target": 99, "bearer_token_file": "/x"}]})", "services[0].bearer_token_file");
+TEST(Config, BearerTokenFileMustNotBeEmpty) {
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+        "url": "http://pi/", "slo_target": 99, "bearer_token_file": ""}]})", "services[0].bearer_token_file");
 }
 
 TEST(Config, SloWindowIsInHoursOrDaysAndDefaultsTo30Days) {

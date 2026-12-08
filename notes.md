@@ -331,7 +331,7 @@
 - Redirect -> a 3xx answer telling the client to go somewhere else, the check doesn't follow it, so a 302 is judged as 302 
 - Timeout -> covers the whole request, including looking up the name, which libcurl does for free 
 - Error text -> a failure says why, like status 404 expected 200 to 399, a connection error, or timed out after 5s 
-- Fake HTTP server -> a thread in the test that answers every request on localhost with one chosen status and counts them 
+- Fake HTTP server -> a thread in the test that answers every request on localhost with one chosen status, counts them and keeps the last one, so a test can see the headers sent 
 
 ## Check results
 - Check result -> pass or fail, how long it took and an error message, handed to the core with the time it finished 

@@ -6,6 +6,7 @@
 
 #include <curl/curl.h>
 
+#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/clock.h"
 
@@ -15,17 +16,14 @@ namespace {
 size_t DiscardBody(char*, size_t size, size_t count, void*) { return size * count; }
 
 // the token without its trailing newline, or an error naming the file and never its contents
-std::string ReadToken(const std::filesystem::path& file, std::string& error) {
+absl::StatusOr<std::string> ReadToken(const std::filesystem::path& file) {
     std::ifstream in(file);
-    if (!in) {
-        error = absl::StrCat("can't read token file ", file.string());
-        return "";
-    }
+    if (!in) return absl::NotFoundError(absl::StrCat("can't read token file ", file.string()));
     std::ostringstream text;
     text << in.rdbuf();
     std::string token = text.str();
     while (!token.empty() && (token.back() == '\n' || token.back() == '\r')) token.pop_back();
-    if (token.empty()) error = absl::StrCat("token file ", file.string(), " is empty");
+    if (token.empty()) return absl::InvalidArgumentError(absl::StrCat("token file ", file.string(), " is empty"));
     return token;
 }
 
@@ -57,13 +55,12 @@ CheckResult CheckHttp(const std::string& url, int min_status, int max_status, ab
     curl_easy_setopt(handle.get(), CURLOPT_ERRORBUFFER, error_text);
     // libcurl would otherwise use signals for its timeouts, which breaks in threads
     curl_easy_setopt(handle.get(), CURLOPT_NOSIGNAL, 1L);
-    std::string token;
     if (!bearer_token_file.empty()) {
-        std::string error;
-        token = ReadToken(bearer_token_file, error);
-        if (!error.empty()) return finish(error);
+        const auto token = ReadToken(bearer_token_file);
+        if (!token.ok()) return finish(std::string(token.status().message()));
         curl_easy_setopt(handle.get(), CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
-        curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, token.c_str());
+        // libcurl keeps its own copy of the token
+        curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, token->c_str());
     }
 
     const CURLcode code = curl_easy_perform(handle.get());
