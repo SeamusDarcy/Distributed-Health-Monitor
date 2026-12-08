@@ -717,7 +717,7 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Burn rate (last 1 h and 6 h, alert lines at 14.4 and 6)",
+      "title": "Burn rate 1 h / 6 h (alerts at 14.4, 6)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -742,7 +742,9 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
+          "min": 0,
           "custom": {
+            "axisSoftMax": 15,
             "thresholdsStyle": {
               "mode": "dashed"
             }
@@ -765,7 +767,20 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ 1h$/"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          }
+        ]
       },
       "options": {}
     },

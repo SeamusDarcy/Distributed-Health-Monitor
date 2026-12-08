@@ -27,6 +27,7 @@
 - Saved incidents -> open incidents are now saved in the SLO file and reopened on start without an alert, because each collector restart on the Pi sent [DOWN] desktop-ssh again about 66 s later while the desktop was still off
 - Fast burn rule -> now opens at 2% of the budget in the last hour while the last 5 minutes burn at 14.4 or more, instead of at 10% in the last hour, because the 10% line can only be reached for targets above about 98.6%, so the 95% and 90% services were never covered
 - Burn rate metric -> dhm_slo_burn_rate_1h is now dhm_slo_burn_rate with a window label of 1h or 6h, because there are two windows now and one name with a label lets one dashboard query draw both
+- Burn rate panel -> its axis now starts at 0 and reaches at least 15, and the 1h lines are drawn thicker, because Grafana sizes the axis from the data alone, so the dashed alert lines could fall off it, and a healthy service's 1h and 6h lines are the same and hid each other
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -458,6 +459,9 @@
 - increase() -> how much a counter went up over a time span, like increase(dhm_rejected_reports_total[1h]) for the rejected reports panel, it ignores the drop to 0 when the collector restarts
 - Threshold lines -> dashed lines drawn across a graph at fixed values, the burn rate panel has one at 6 and one at 14.4, so a line crossing them shows a burn alert's rate line
 - legendFormat -> the name each line gets in a panel, {{service}} {{window}} on the burn rate panel so web 1h and web 6h are told apart
+- min and axisSoftMax -> panel settings for the y-axis, min fixes its bottom and a soft max is the lowest the top may be, so the burn rate panel always shows 0 to at least 15 and both alert lines
+- Override -> a panel setting that applies only to the lines whose name matches, the burn rate panel draws every line ending in 1h thicker so the thin 6h line shows on top of it
+- Infinite values -> Grafana leaves a gap where a value is +Inf or -Inf, so a 100% target service's burn line has gaps while it has failures, the alerts and dhmctl still show it as infinite
 
 ## Watchdog
 - Watchdog -> a small program on a different machine that checks the collector, because the collector can't report its own death
