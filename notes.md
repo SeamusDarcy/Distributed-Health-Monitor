@@ -28,6 +28,7 @@
 - Fast burn rule -> now opens at 2% of the budget in the last hour while the last 5 minutes burn at 14.4 or more, instead of at 10% in the last hour, because the 10% line can only be reached for targets above about 98.6%, so the 95% and 90% services were never covered
 - Burn rate metric -> dhm_slo_burn_rate_1h is now dhm_slo_burn_rate with a window label of 1h or 6h, because there are two windows now and one name with a label lets one dashboard query draw both
 - Burn rate panel -> its axis is now a fixed symlog scale from -2 to 250, the 1h lines are drawn thicker and it has a description, because Grafana sizes the axis from the data alone, so the dashed alert lines could fall off it, a line at 0 lay half cut off on the bottom edge, and a 99.5% service at 200 squashed both alert lines together at the bottom
+- Static collector user -> the collector now runs as the system user dhm-collector instead of a DynamicUser, because a DynamicUser's group only exists while the service runs, so chown root:dhm-collector on /etc/dhm/config.json fails while it's stopped, and on the Pi systemd moved the old SLO folder over but left it owned by 65534, so the first save failed with could not write /var/lib/dhm/slo.json.tmp until it was chowned
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -480,7 +481,11 @@
 - RestartSec -> the pause before restarting, so a crashing program doesn't spin
 - StartLimitIntervalSec=0 -> systemd never gives up restarting
 - EnvironmentFile -> a file in /etc/dhm with each machine's settings, so the same unit works everywhere
-- DynamicUser -> runs the program as a temporary user with few rights, instead of root
+- DynamicUser -> runs the program as a temporary user with few rights, instead of root, the agent and watchdog still use it
+- User=dhm-collector -> the collector runs as a fixed system user made with useradd --system, so its group can own the secret files in /etc/dhm
+- NoNewPrivileges -> the program and anything it starts can never gain more rights, set on the collector like on the backup service
+- 640 root:dhm-collector -> root can change the file, the collector's group can read it and nobody else can, used for config.json and grafana-token
+- install -m 640 -o root -g dhm-collector -> copies or creates a file with its owner and rights already set, so a secret is never readable by everyone even for a moment
 - StateDirectory -> systemd makes /var/lib/dhm for the collector's SLO history and /var/lib/dhm-backup for the backup status file
 - cmake --install --component dhm -> copies only our programs and unit files to /usr/local, not the downloaded libraries
 - daemon-reload -> makes systemd read new or changed unit files

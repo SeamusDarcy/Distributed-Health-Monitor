@@ -9,7 +9,9 @@ StartLimitIntervalSec=0
 ExecStart=/usr/local/bin/dhm-collector --config=/etc/dhm/config.json --slo_file=/var/lib/dhm/slo.json
 Restart=on-failure
 RestartSec=2
-DynamicUser=yes
+# a fixed user, so its group can own the secret files in /etc/dhm while it is stopped
+User=dhm-collector
+NoNewPrivileges=yes
 # /var/lib/dhm, for the SLO history
 StateDirectory=dhm
 

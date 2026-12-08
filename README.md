@@ -342,13 +342,31 @@ Docker restarts them at boot.
 
 ### 5. Pi: collector
 
+The collector runs as its own system user. Its config holds the ntfy topic, which works like a password, so only root and that user can read it:
+
 ```sh
-sudo cp systemd/config.json.example /etc/dhm/config.json
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin dhm-collector
+sudo install -m 640 -o root -g dhm-collector systemd/config.json.example /etc/dhm/config.json
 sudoedit /etc/dhm/config.json      # set ntfy.topic to your private topic
+```
+
+The `grafana` check asks Grafana whether its Prometheus data source works, which needs a login. From the repository folder, make a Viewer service account and a token for it through Grafana's API. The token goes straight into its own file and is never printed:
+
+```sh
+pass=$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' .env)
+id=$(curl -s -u "admin:$pass" -H 'Content-Type: application/json' -d '{"name": "dhm-collector", "role": "Viewer"}' \
+    http://localhost:3000/api/serviceaccounts | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+sudo install -m 640 -o root -g dhm-collector /dev/null /etc/dhm/grafana-token
+curl -s -u "admin:$pass" -H 'Content-Type: application/json' -d '{"name": "dhm-collector"}' \
+    "http://localhost:3000/api/serviceaccounts/$id/tokens" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["key"])' | sudo tee /etc/dhm/grafana-token > /dev/null
+unset pass
 sudo systemctl enable --now dhm-collector
 ```
 
-The collector refuses to start until `ntfy.topic` is set. Subscribe to the same topic in the ntfy phone app.
+The collector refuses to start until `ntfy.topic` is set. Subscribe to the same topic in the ntfy phone app. After a new Grafana volume, run the Grafana steps again.
+
+An older install ran the collector with `DynamicUser=yes`. systemd moves its `/var/lib/private/dhm` to `/var/lib/dhm` on the first start as `dhm-collector` but keeps the old owner, so the SLO file can't be saved until `sudo chown -R dhm-collector: /var/lib/dhm`.
 
 ### 6. Laptop: watchdog
 
