@@ -12,7 +12,7 @@ RestartSec=2
 # a fixed user, so its group can own the secret files in /etc/dhm while it is stopped
 User=dhm-collector
 NoNewPrivileges=yes
-# the protections DynamicUser used to imply: the system is read-only apart from the state directory
+# sandboxing as DynamicUser gives it: everything is read-only apart from the state directory and a private /tmp
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=yes
