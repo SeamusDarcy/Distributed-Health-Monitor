@@ -588,4 +588,6 @@
 - Drop-in -> a small file in /etc/systemd/system/<unit>.service.d/ that adds settings to a unit without changing its own file, used here for docker.service, which comes from Ubuntu
 - Wants= and After= -> Wants pulls time-sync.target into the boot, After makes the service wait for it, together they delay the start without making it depend on the time arriving
 - Wants= instead of Requires= -> with Requires a chrony-wait timeout would stop Docker and the collector from starting at all, with Wants they start about 3 minutes late on whatever clock the Pi has
+- TimeoutStartSec -> how long systemd lets a service take to start before it kills it and marks it failed, 180 s for chrony-wait, on the Pi a chrony-wait that never finished let Docker and the collector start 180 s after it began
+- Override ExecStart -> an empty ExecStart= line in a drop-in clears the unit's command, so the next ExecStart= replaces it, the timeout test used this to make chrony-wait run sleep 600
 - short-monotonic -> journalctl -o short-monotonic prints seconds since boot instead of the clock time, so a boot with a 57-day clock jump still reads in order, chrony's wrong by line shows 0.000000 there, so its stepped line gives the real time
