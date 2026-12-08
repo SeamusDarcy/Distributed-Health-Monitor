@@ -573,3 +573,9 @@
 - /api/datasources/uid/prometheus/health -> asks Grafana to query its Prometheus data source, 200 when that works and 404 Plugin not registered when the plugin is missing, so the grafana check now calls it
 - Service account -> a Grafana user for a program instead of a person, dhm-collector has the Viewer role, enough to ask about the data source and nothing more
 - Service account token -> the password-like key of a service account, made once through Grafana's API and kept in /etc/dhm/grafana-token, without it the endpoint answers 401
+
+## Image pinning
+- Image tag -> the name after the colon in an image like grafana/grafana:13.3.2, it picks which version Docker pulls
+- latest -> a tag that moves to each new release, so a pull or a fresh machine can bring a different Grafana with different behaviour without any change in the repo
+- Pinned tag -> an exact version like caddy:2.11.9, so every pull gets the version that was tested, upgrading becomes a deliberate change to compose.yaml
+- Digest -> the sha256 of an image's contents, the one thing that can never point at other contents, kept out of compose.yaml because a version tag is readable and enough for a home setup

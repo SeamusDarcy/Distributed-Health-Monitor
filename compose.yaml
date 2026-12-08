@@ -1,6 +1,6 @@
 services:
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.2
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -14,7 +14,7 @@ services:
       - ./docker/grafana/dashboards:/etc/grafana/dashboards:ro
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9
     restart: unless-stopped
     ports:
       - "80:80"
@@ -24,7 +24,7 @@ services:
       - caddy-data:/data
 
   pihole:
-    image: pihole/pihole:latest
+    image: pihole/pihole:2026.11.0
     restart: unless-stopped
     ports:
       - "${PIHOLE_DNS_PORT:-53}:53/udp"
@@ -36,7 +36,7 @@ services:
       - pihole-data:/etc/pihole
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     restart: unless-stopped
     ports:
       - "9090:9090"
