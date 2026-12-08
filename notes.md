@@ -31,6 +31,7 @@
 - Static collector user -> the collector now runs as the system user dhm-collector instead of a DynamicUser, because a DynamicUser's group only exists while the service runs, so chown root:dhm-collector on /etc/dhm/config.json fails while it's stopped, and on the Pi systemd moved the old SLO folder over but left it owned by 65534, so the first save failed with could not write /var/lib/dhm/slo.json.tmp until it was chowned
 - Boot order -> Docker and the collector now wait for time-sync.target, because on 8 Dec the Pi booted believing it was 12 Oct, Docker started Grafana before chrony fixed the clock, Grafana rejected its Prometheus plugin's signature as invalid, and the dashboard stayed empty for about 50 minutes until Grafana was restarted by hand
 - Grafana check -> now calls /api/datasources/uid/prometheus/health with a token instead of /api/health, because during the 8 Dec incident /api/health kept passing while the data source answered 404 Plugin not registered and every panel showed No data
+- Collector sandboxing -> ProtectSystem=strict, ProtectHome=read-only, PrivateTmp and RemoveIPC are now set in the collector's unit, because the code review of the static user change found that dropping DynamicUser had silently dropped these protections it brought with it, on the service that reads the ntfy topic and the Grafana token
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -486,6 +487,10 @@
 - DynamicUser -> runs the program as a temporary user with few rights, instead of root, the agent and watchdog still use it
 - User=dhm-collector -> the collector runs as a fixed system user made with useradd --system, so its group can own the secret files in /etc/dhm
 - NoNewPrivileges -> the program and anything it starts can never gain more rights, set on the collector like on the backup service
+- ProtectSystem=strict -> the whole file system is read-only for the program apart from its StateDirectory, so the collector can only write /var/lib/dhm
+- ProtectHome=read-only -> home folders can be read but never changed
+- PrivateTmp -> the program gets its own empty /tmp, so it can't see or leave files in the shared one
+- RemoveIPC -> shared memory and message queues the user made are removed when the service stops
 - 640 root:dhm-collector -> root can change the file, the collector's group can read it and nobody else can, used for config.json and grafana-token
 - install -m 640 -o root -g dhm-collector -> copies or creates a file with its owner and rights already set, so a secret is never readable by everyone even for a moment
 - StateDirectory -> systemd makes /var/lib/dhm for the collector's SLO history and /var/lib/dhm-backup for the backup status file
