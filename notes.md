@@ -15,7 +15,7 @@
 - Reconnect wait -> capped at the interval, because after a 90s outage the first report took 47s to arrive while gRPC waited to reconnect, now it takes about 5s 
 - DNS check against a stopped Pi-hole -> expected a timeout, but with Pi-hole stopped on the laptop the check failed at once with Connection refused, because the closed port sends back an error, a timeout only happens when packets are dropped, so the DNS notes and the ticket check now say Connection refused 
 - GetStatus time -> GetStatus now takes the time, because uptime, budget and burn rate depend on which buckets are still inside the window, so tests can pick it 
-- Fast burn rounding -> a tiny margin is allowed on the fast burn line, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
+- Fast burn rounding -> a tiny margin is allowed on the fast and slow burn lines and their burn rates, because a target like 99.8 has no exact binary form and the line comes out a hair above a whole number, so one more failure would be needed 
 - Uptime table -> both queries are now max by (service), because on the laptop the Target column showed empty, as each metric's own name kept its numbers on separate rows from the other's 
 - Install component -> only our files are installed, because a plain cmake --install also copied the downloaded prometheus-cpp headers and libraries
 - Status call -> the watchdog is now given the function that calls the collector, so the test can use a fake one
@@ -536,5 +536,4 @@
 - Slow burn incident -> subject like web slow burn, its own incident with its own alerts, saved and restored across a restart like the others
 - Reachable -> a rule with burn rate R can only fire when R times (1 - target) is 1 or less, as no more than every check can fail, so the fast burn covers targets from 93.1% and the slow burn from 83.3%, which takes in the 95% SSH and backup checks and, with the slow burn, the 90% laptop SSH check
 - window label -> on dhm_slo_burn_rate, 1h or 6h, the usual Prometheus way to export one measurement over several spans
-- BURN 1H and BURN 6H -> the two burn rate columns of dhmctl status, to be read against the 14.4 and 6 lines
 - Ticket tier -> the SRE Workbook's third rule, 10% of the budget in 3 days, raised as a ticket instead of a page, left out because the project has only phone alerts and no ticket queue

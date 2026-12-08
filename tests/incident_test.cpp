@@ -1,7 +1,7 @@
 #include <fstream>
 #include <set>
-#include <tuple>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -218,6 +218,17 @@ TEST_F(IncidentTest, ASlowBurnOpensAtFivePercentOfTheBudgetWhileTheLastThirtyMin
     ASSERT_EQ(About("web slow burn").size(), 2);
     EXPECT_FALSE(About("web slow burn")[1].firing);
     EXPECT_EQ(About("web slow burn")[1].duration, absl::Seconds(1750));
+}
+
+TEST_F(IncidentTest, ABurnResolvesWhenTheLongWindowDropsBelowItsLine) {
+    Fail(20);  // 3 of them in the minute starting at 960s, which leaves the hour at 4560s
+    at = absl::FromUnixSeconds(4550);
+    Fail();    // keeps the short window burning
+    core.Tick(absl::FromUnixSeconds(4559));
+    EXPECT_EQ(About("web fast burn").size(), 1);
+    core.Tick(absl::FromUnixSeconds(4560));  // 18 failures left in the hour
+    ASSERT_EQ(About("web fast burn").size(), 2);
+    EXPECT_FALSE(About("web fast burn")[1].firing);
 }
 
 TEST_F(IncidentTest, AShortWindowWithNoResultsIsBelowTheLine) {
