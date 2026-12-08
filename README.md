@@ -37,9 +37,9 @@ The machines reach each other by their Tailscale hostnames. Every address is a f
 
 ## Dashboard and alerts
 
-The Grafana dashboard:
+The Grafana dashboard on the three machines, from 20:40 to 23:30 on the evening of the failure tests. The disk spike at 21:20 is the full disk test, the gaps in the laptop's and desktop's lines at 21:33 and 21:40 are the laptop and hotspot tests, and the steps in Grafana's error budget and its 1 h burn rate crossing the 14.4 line come from the restarts of the [wrong-clock](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock) fix and its re-runs:
 
-![Grafana dashboard: counts, machine, service and incident tables, machine graphs, error budget and burn rate per service](docs/dashboard.png)
+![Grafana dashboard for the pi, desktop and laptop: counts, machine, service and incident tables, CPU, memory, disk and temperature graphs, error budget and burn rate per service](docs/dashboard.png)
 
 Alerts on the phone in the ntfy app, from the first evening on the three machines. Each incident sends one `[DOWN]` and one `[RESOLVED]` with how long it lasted:
 
