@@ -97,9 +97,10 @@ private:
         double burn_rate;
         absl::Duration short_span;
     };
-    // the paging rules of Google's SRE Workbook
+    // the two paging rules of Google's SRE Workbook
     static constexpr BurnRule kBurnRules[] = {
         {"fast burn", absl::Hours(1), 0.02, 14.4, absl::Minutes(5)},
+        {"slow burn", absl::Hours(6), 0.05, 6, absl::Minutes(30)},
     };
 
     // incident subjects, shared by the alerts and the metrics

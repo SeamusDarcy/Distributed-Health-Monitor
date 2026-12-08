@@ -27,7 +27,8 @@ protected:
         service.name = "web";
         service.type = "tcp";
         service.slo_target = 99;
-        // 100000 expected checks in 24h, so the budget is 1000 failures and a fast burn is 20
+        // 100000 expected checks in 24h, so the budget is 1000 failures, a fast burn is 20 and a
+        // slow burn is 50
         service.interval = absl::Milliseconds(864);
         config.slo_window = absl::Hours(24);
         config.services = {service};
@@ -199,6 +200,24 @@ TEST_F(IncidentTest, AFastBurnOpensAtTwoPercentOfTheBudgetWhileTheLastFiveMinute
     EXPECT_TRUE(About("web fast burn")[2].firing);
 }
 
+TEST_F(IncidentTest, ASlowBurnOpensAtFivePercentOfTheBudgetWhileTheLastThirtyMinutesBurnToo) {
+    Fail(49);
+    EXPECT_TRUE(About("web slow burn").empty());
+
+    Fail();  // at 1250s, in the minute starting at 1200s, which leaves the short window at 3000s
+    ASSERT_EQ(About("web slow burn").size(), 1);
+    EXPECT_TRUE(About("web slow burn")[0].firing);
+    EXPECT_EQ(About("web slow burn")[0].error, "50 failed checks in the last 6h, the budget is 1000");
+
+    at = absl::FromUnixSeconds(2990);
+    Pass();
+    EXPECT_EQ(About("web slow burn").size(), 1);
+    Pass();
+    ASSERT_EQ(About("web slow burn").size(), 2);
+    EXPECT_FALSE(About("web slow burn")[1].firing);
+    EXPECT_EQ(About("web slow burn")[1].duration, absl::Seconds(1750));
+}
+
 TEST_F(IncidentTest, AShortWindowWithNoResultsIsBelowTheLine) {
     Fail(20);  // the last failure is in the minute starting at 1080s
     core.Tick(absl::FromUnixSeconds(1379));
@@ -237,8 +256,9 @@ TEST_F(IncidentTest, WithNoBudgetOneFailureIsABurnAndNoneIsNot) {
     EXPECT_TRUE(notifier.alerts.empty());
 
     ASSERT_TRUE(strict.OnCheckResult("web", {.passed = false}, at).ok());
-    ASSERT_EQ(notifier.alerts.size(), 1);
+    ASSERT_EQ(notifier.alerts.size(), 2);
     EXPECT_EQ(notifier.alerts[0].subject, "web fast burn");
+    EXPECT_EQ(notifier.alerts[1].subject, "web slow burn");
 }
 
 TEST_F(IncidentTest, ATargetWithRoundingErrorStillOpensAtExactlyTwoPercent) {
@@ -279,6 +299,26 @@ TEST_F(IncidentTest, OpenIncidentsSurviveARestartWithoutAlertingAgain) {
     EXPECT_EQ(after.alerts[1].subject, "pi");
     EXPECT_FALSE(after.alerts[1].firing);
     EXPECT_EQ(after.alerts[1].duration, absl::Seconds(95));
+}
+
+TEST_F(IncidentTest, BurnIncidentsSurviveARestartWithoutAlertingAgain) {
+    const std::string file = (NewFixtureRoot() / "slo.json").string();
+    Fail(50);  // the fast burn opens at 1100s and the slow burn at 1250s
+    ASSERT_TRUE(core.SaveSlo(file).ok());
+
+    FakeNotifier after;
+    CollectorCore restarted{MakeConfig(), &after};
+    ASSERT_TRUE(restarted.LoadSlo(file, absl::FromUnixSeconds(1300)).ok());
+    restarted.Tick(absl::FromUnixSeconds(1300));
+    EXPECT_TRUE(after.alerts.empty());
+
+    // both short windows are empty once the minute starting at 1200s has left the slow one
+    restarted.Tick(absl::FromUnixSeconds(3000));
+    ASSERT_EQ(after.alerts.size(), 2);
+    EXPECT_EQ(after.alerts[0].subject, "web fast burn");
+    EXPECT_EQ(after.alerts[0].duration, absl::Seconds(1900));
+    EXPECT_EQ(after.alerts[1].subject, "web slow burn");
+    EXPECT_EQ(after.alerts[1].duration, absl::Seconds(1750));
 }
 
 TEST_F(IncidentTest, AFileSavedBeforeIncidentsWereKeptStillLoads) {

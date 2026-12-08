@@ -104,7 +104,8 @@ TEST_F(MetricsTest, ExportsCheckSuccessSloNumbersAndIncidents) {
                              "dhm_slo_burn_rate_1h{service=\"web\"} ",
                              "dhm_incident_open{subject=\"web\"} 1\n",
                              "dhm_incident_open{subject=\"pi disk\"} 0\n",
-                             "dhm_incident_open{subject=\"web fast burn\"} 0\n"}) {
+                             "dhm_incident_open{subject=\"web fast burn\"} 0\n",
+                             "dhm_incident_open{subject=\"web slow burn\"} 0\n"}) {
         EXPECT_THAT(Text(), HasSubstr(line));
     }
 }

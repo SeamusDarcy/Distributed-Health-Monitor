@@ -387,14 +387,14 @@
 
 ## Incidents
 - Incident -> one problem with one subject, from the moment it opens until it resolves, so a long outage is one alert and not one every few seconds 
-- Subject -> what the incident is about, the service's name, the agent's name, or one of those followed by disk or fast burn, which is why a service can't share a name with an agent 
-- Incident rule -> OK becomes FIRING after 3 failures in a row, and FIRING becomes OK after 2 successes in a row, used for services and disks, with agents and fast burns deciding for themselves 
+- Subject -> what the incident is about, the service's name, the agent's name, or one of those followed by disk, fast burn or slow burn, which is why a service can't share a name with an agent 
+- Incident rule -> OK becomes FIRING after 3 failures in a row, and FIRING becomes OK after 2 successes in a row, used for services and disks, with agents and burns deciding for themselves 
 - In a row -> a result of the other kind starts the count over, so 2 failures, a pass and 2 failures never alert 
 - Incident tracker -> the small class that holds the rule, it keeps the counts per subject and hands back an alert only when an incident opens or resolves 
 - Agent incident -> opens when the agent goes DOWN and resolves when it is UP again, the agent states already do their own counting so the tracker doesn't count again 
 - Alert -> what the collector wants to say, a subject, whether it is firing or resolved, the last error or how long it lasted 
 - Notifier -> the interface the core sends alerts to, tests give it a fake one that just keeps them in a list 
-- INCIDENT column -> dhmctl status shows open for a service with an open incident, disk and fast burn incidents aren't shown there 
+- INCIDENT column -> dhmctl status shows open for a service with an open incident, disk and burn incidents aren't shown there 
 
 ## ntfy alerts
 - ntfy -> a service that sends a push message to your phone from one HTTP POST, the app subscribes to a topic 
@@ -415,8 +415,8 @@
 ## Fast burn alerts
 - Fast burn -> the failures in the last hour have reached 2% of the error budget for the whole window and the last 5 minutes are still burning at 14.4 or more, so the service is using it up quickly 
 - Fast burn incident -> subject like web fast burn, opens and resolves as soon as either window crosses its line, as an hour of results is already more than one blip 
-- Checked on Tick -> also checked once a second, because failures leave the last hour with time even if no new result arrives 
-- No budget -> with a 100% target a single failure is a fast burn, and no failures never is 
+- Checked on Tick -> also checked once a second, because failures leave the windows with time even if no new result arrives 
+- No budget -> with a 100% target a single failure is a fast burn and a slow burn, and no failures never is 
 
 ## Metrics endpoint
 - Metric -> a named number the collector hands out, like dhm_agent_up, all of ours start with dhm_ 
@@ -432,7 +432,7 @@
 - Built per scrape -> the numbers are gathered when the page is asked for, so a value that no longer exists just disappears 
 - DOWN agent -> only its agent up line stays, as its last CPU and memory are old and would be graphed as current 
 - Rejection reasons -> empty_name, unknown_agent, cpu_percent, mem_used_percent, disk_used_percent and interval_ms, all exported from 0 
-- dhm_incident_open -> 1 or 0 for every subject, including disk and fast burn 
+- dhm_incident_open -> 1 or 0 for every subject, including disk, fast burn and slow burn 
 
 ## Prometheus
 - Prometheus -> reads the metrics page every 15s and keeps the history, so it can be graphed 
@@ -529,3 +529,5 @@
 - Short window -> the burn rate over the last few minutes, so the alert resolves soon after the failures stop instead of when they leave the long window
 - Short window length -> at least 2 check intervals, so the 5-minute backup check always has a result in its window and doesn't resolve and reopen between checks
 - Empty short window -> counts as below the line, since checks that have stopped can't prove a service is still burning
+- Slow burn -> the failures in the last 6 hours have reached 5% of the budget and the last 30 minutes still burn at 6 or more, which catches a service failing too slowly for the fast burn but still emptying its budget in days
+- Slow burn incident -> subject like web slow burn, its own incident with its own alerts, saved and restored across a restart like the others
