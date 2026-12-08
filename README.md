@@ -35,9 +35,9 @@ The machines reach each other by their Tailscale hostnames. Every address is a f
 
 ## Dashboard and alerts
 
-The Grafana dashboard on the Pi, with all three machines reporting:
+The Grafana dashboard:
 
-![Grafana dashboard: machines down, services failing and open incidents, then CPU, memory, disk and temperature per machine](docs/dashboard.png)
+![Grafana dashboard: counts, machine, service and incident tables, machine graphs, error budget and burn rate per service](docs/dashboard.png)
 
 Alerts on the phone in the ntfy app, from the first evening on the three machines. Each incident sends one `[DOWN]` and one `[RESOLVED]` with how long it lasted:
 
