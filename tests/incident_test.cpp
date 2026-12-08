@@ -1,4 +1,6 @@
 #include <fstream>
+#include <set>
+#include <tuple>
 #include <sstream>
 #include <vector>
 
@@ -244,6 +246,36 @@ TEST_F(IncidentTest, AShortWindowIsAtLeastTwoCheckIntervals) {
     EXPECT_EQ(About("web fast burn").size(), 1);
     slow.Tick(absl::FromUnixSeconds(63000));
     EXPECT_EQ(About("web fast burn").size(), 2);
+}
+
+TEST_F(IncidentTest, TheExampleConfigsLowTargetsAreCovered) {
+    // desktop-ssh, backup and laptop-ssh as in systemd/config.json.example
+    Config config;
+    config.slo_window = absl::Hours(24 * 30);
+    for (const auto& [name, target, seconds] :
+         {std::tuple{"desktop", 95.0, 30}, {"backup", 95.0, 300}, {"laptop", 90.0, 30}}) {
+        Service service;
+        service.name = name;
+        service.slo_target = target;
+        service.interval = absl::Seconds(seconds);
+        config.services.push_back(service);
+    }
+    CollectorCore example(config, &notifier);
+
+    // every check fails for 6 hours
+    for (int s = 0; s < 6 * 3600; s += 30) {
+        const absl::Time when = absl::FromUnixSeconds(60000 + s);
+        ASSERT_TRUE(example.OnCheckResult("desktop", {.passed = false}, when).ok());
+        ASSERT_TRUE(example.OnCheckResult("laptop", {.passed = false}, when).ok());
+        if (s % 300 == 0) ASSERT_TRUE(example.OnCheckResult("backup", {.passed = false}, when).ok());
+    }
+    std::set<std::string> burns;
+    for (const auto& alert : notifier.alerts) {
+        if (alert.subject.ends_with("burn")) burns.insert(alert.subject);
+    }
+    // laptop's fast burn line is 173 failures in an hour, which holds only 120 checks
+    EXPECT_EQ(burns, (std::set<std::string>{"backup fast burn", "backup slow burn", "desktop fast burn",
+                                            "desktop slow burn", "laptop slow burn"}));
 }
 
 TEST_F(IncidentTest, WithNoBudgetOneFailureIsABurnAndNoneIsNot) {

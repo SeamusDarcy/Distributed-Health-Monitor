@@ -531,3 +531,4 @@
 - Empty short window -> counts as below the line, since checks that have stopped can't prove a service is still burning
 - Slow burn -> the failures in the last 6 hours have reached 5% of the budget and the last 30 minutes still burn at 6 or more, which catches a service failing too slowly for the fast burn but still emptying its budget in days
 - Slow burn incident -> subject like web slow burn, its own incident with its own alerts, saved and restored across a restart like the others
+- Reachable -> a rule with burn rate R can only fire when R times (1 - target) is 1 or less, as no more than every check can fail, so the fast burn covers targets from 93.1% and the slow burn from 83.3%, which takes in the 95% SSH and backup checks and, with the slow burn, the 90% laptop SSH check
