@@ -567,3 +567,9 @@
 - bearer_token_file -> optional field of an http service holding the path of a file with the token, so the secret itself never sits in config.json, a log line or an error
 - Read on every check -> the file is read again each time, so a new token works without a restart, and a missing or empty file fails only that service's check with an error naming the path
 - CURLAUTH_BEARER -> libcurl's option for sending a bearer token, it adds the header itself, so the token isn't built into a header string by hand
+
+## Grafana data source check
+- /api/health -> Grafana's own health page, it only shows the web server answers, so it passed all through the 8 Dec incident while every panel was empty
+- /api/datasources/uid/prometheus/health -> asks Grafana to query its Prometheus data source, 200 when that works and 404 Plugin not registered when the plugin is missing, so the grafana check now calls it
+- Service account -> a Grafana user for a program instead of a person, dhm-collector has the Viewer role, enough to ask about the data source and nothing more
+- Service account token -> the password-like key of a service account, made once through Grafana's API and kept in /etc/dhm/grafana-token, without it the endpoint answers 401

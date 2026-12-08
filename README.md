@@ -245,7 +245,7 @@ Each service type has its own fields:
 
 | Type | Fields |
 |---|---|
-| `http` | `url`, and `expected_status` as `[min, max]`, default `[200, 399]` |
+| `http` | `url`, `expected_status` as `[min, max]`, default `[200, 399]`, and `bearer_token_file`, a file whose contents are sent as `Authorization: Bearer`, read on every check |
 | `tcp` | `host` and `port` |
 | `dns` | `host`, `port` and `query`, the name to look up |
 | `backup` | `status_file`, written by `scripts/dhm-backup` |

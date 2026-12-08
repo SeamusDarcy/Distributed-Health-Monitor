@@ -3,7 +3,8 @@
   "slo_window": "30d",
   "ntfy": {"url": "https://ntfy.sh", "topic": ""},
   "services": [
-    {"name": "grafana", "type": "http", "url": "http://pi:3000/api/health", "slo_target": 99},
+    {"name": "grafana", "type": "http", "url": "http://pi:3000/api/datasources/uid/prometheus/health",
+     "bearer_token_file": "/etc/dhm/grafana-token", "slo_target": 99},
     {"name": "caddy", "type": "http", "url": "http://pi/", "slo_target": 99},
     {"name": "pihole-web", "type": "http", "url": "http://pi:8080/admin/", "slo_target": 99},
     {"name": "pihole-dns", "type": "dns", "host": "pi", "port": 53, "query": "example.com", "slo_target": 99.5},
