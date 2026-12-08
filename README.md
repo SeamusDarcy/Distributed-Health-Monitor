@@ -199,10 +199,10 @@ Not caused on purpose: found on 8 Dec 2026 while taking dashboard screenshots. T
 
 - **Docker and the collector wait for the clock.** `chrony-wait` is enabled and a drop-in orders both after `time-sync.target` (Deploy step 4). Re-run by rebooting the Pi, which again started 57.7 days behind: chrony stepped the clock 48.4 s after boot, and the collector and Docker started at 49.3 s, right after it. Grafana started with the right time and loaded every plugin.
 - **They still start when the time never comes.** Re-run with `chrony-wait` made to never finish: it gave up 180 s after it began, and the collector and Docker started at once after that, about 3 minutes late.
-- **The `grafana` check tests the data source.** It calls `/api/datasources/uid/prometheus/health` with a read-only Grafana token kept in its own file (`bearer_token_file`). That endpoint answered 404 during the outage while `/api/health` passed.
+- **The `grafana` check tests the data source.** It calls `/api/datasources/uid/prometheus/health` with a read-only Grafana token kept in its own file (`bearer_token_file`). That endpoint answered 404 during the outage while `/api/health` passed. Re-run with the clock right, by taking every copy of the Prometheus plugin away from Grafana (the installed one, and the older one bundled in the image, which Grafana falls back to): the data source answered the outage's 404 "Plugin not registered" while `/api/health` gave 200, and `[DOWN] grafana` with "status 404, expected 200 to 399" arrived 78 s after Grafana was restarted without the plugin. With the plugin back, `[RESOLVED] grafana` arrived 52 s after the data source answered 200 again.
 - **The four images are pinned** to the versions that ran that day, so a pull can't bring in different Grafana behaviour.
 
-**What is left.** The new check hasn't yet been seen to fail on the Pi. Moving the installed Prometheus plugin aside wasn't enough to break the data source: Grafana 13.3.2 then loads an older copy bundled in its image, and the data source stays healthy. With no network at boot, Docker and the collector start about 3 minutes late, with whatever clock the Pi has.
+**What is left.** With no network at boot, Docker and the collector start about 3 minutes late, with whatever clock the Pi has. Grafana still doesn't load the plugin again by itself once the clock is right: if a step ever comes after it starts, the outage now alerts, but a restart is still the fix.
 
 **Lessons**
 
