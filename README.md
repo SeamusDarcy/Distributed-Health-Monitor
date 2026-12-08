@@ -8,14 +8,15 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 - It exports everything as Prometheus metrics, shown on a Grafana dashboard.
 - A **watchdog** on the laptop checks the collector itself, and alerts directly when the collector is down.
 - `dhmctl status` prints every agent and service in the terminal.
+- It is tested by breaking it: failure tests on the real machines found three design problems, and a real, unplanned outage that the monitor missed led to a second postmortem and a fix proven by re-running the outage.
 
 ## Start here
 
 - [Design and trade-offs](#design-and-trade-offs): the main decisions and what each one costs
 - [SLOs and alerting](#slos-and-alerting): when an incident opens, and the error-budget burn alerts
-- [Failure tests](#failure-tests): outages caused on purpose on the three machines, and the alerts they sent
-- [Postmortem](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
-- [Postmortem](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock): a real outage the monitor missed, and its fix
+- [Postmortem: wrong clock at boot](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock): a real outage the monitor missed, as its Grafana check passed while the dashboard was empty, and the fix proven by re-running it
+- [Failure tests](#failure-tests): outages caused on purpose on the three machines, the alerts they sent and what they found
+- [Postmortem: repeated alerts](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
 - [Testing](#testing): what the 166 test cases cover
 
 ## Architecture
@@ -224,6 +225,7 @@ Not caused on purpose: found on 8 Dec 2026 while taking dashboard screenshots. T
 - **Canary rollouts with automatic rollback.** A `dhmctl rollout` command would install a new agent version on one machine first, compare its rejected reports, missed reports, check failures and burn rate with the machines still on the old version, and promote the release or roll it back on its own.
 - **Alerts that survive a network cut.** The hotspot test lost 4 of 5 `[DOWN]` alerts, as each failed alert blocks the queue for 42 s and is then dropped. The collector would keep unsent alerts, try them side by side, and send what is still open as one message when ntfy is back.
 - **A watchdog that knows when it is the one cut off.** The watchdog would check it can reach another machine before blaming the collector, and send `[RESOLVED]` only after a `[DOWN]` that was delivered, so a laptop going offline doesn't later report a collector outage that never happened.
+- **Agent liveness on a monotonic clock.** The collector times missed reports with the wall clock. The clock investigation found no damage from the Pi's 57-day step at boot, but a step landing between an agent's reports could still mark it DOWN by mistake. Measuring the gaps with a monotonic clock removes that.
 - **A ticket tier for slow budget loss.** The SRE Workbook adds a third burn rule, 10% of the budget in 3 days, which raises a ticket instead of paging. It is left out because the project has no ticket queue, only phone alerts.
 
 ## Build
