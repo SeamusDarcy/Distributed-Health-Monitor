@@ -58,7 +58,7 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     if (!entry.is_object()) return absl::InvalidArgumentError(absl::StrCat(where, ": must be an object"));
     static const std::set<std::string> known = {"name", "type", "host", "port",
                                                 "slo_target", "interval_s", "timeout_s", "url", "expected_status",
-                                                "query", "status_file"};
+                                                "query", "status_file", "bearer_token_file"};
     for (const auto& [key, value] : entry.items()) {
         if (!known.contains(key)) return BadField(where, key, "unknown field");
     }
@@ -74,6 +74,7 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
                                ReadString(entry, where, "url", service.url),
                                ReadString(entry, where, "query", service.query),
                                ReadString(entry, where, "status_file", service.status_file),
+                               ReadString(entry, where, "bearer_token_file", service.bearer_token_file),
                                ReadStatusRange(entry, where, service),
                                ReadNumber(entry, where, "port", port),
                                ReadNumber(entry, where, "slo_target", slo_target),
@@ -86,14 +87,15 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     // the fields each type may have, and the ones it needs
     static const std::map<std::string, std::set<std::string>> fields_of_type = {
         {"tcp", {"host", "port"}},
-        {"http", {"url", "expected_status"}},
+        {"http", {"url", "expected_status", "bearer_token_file"}},
         {"dns", {"host", "port", "query"}},
         {"backup", {"status_file"}}};
     const auto type_fields = fields_of_type.find(service.type);
     if (type_fields == fields_of_type.end()) {
         return BadField(where, "type", "must be \"tcp\", \"http\", \"dns\" or \"backup\"");
     }
-    for (const std::string key : {"host", "port", "url", "expected_status", "query", "status_file"}) {
+    for (const std::string key :
+         {"host", "port", "url", "expected_status", "query", "status_file", "bearer_token_file"}) {
         if (entry.contains(key) && !type_fields->second.contains(key)) {
             return BadField(where, key, absl::StrCat("not used by ", service.type));
         }
@@ -105,6 +107,9 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     }
     if (service.type == "http" && !service.url.starts_with("http://") && !service.url.starts_with("https://")) {
         return BadField(where, "url", "required, starting with http:// or https://");
+    }
+    if (entry.contains("bearer_token_file") && service.bearer_token_file.empty()) {
+        return BadField(where, "bearer_token_file", "must be a path");
     }
     if (service.type == "dns" && service.query.empty()) return BadField(where, "query", "required");
     if (service.type == "backup" && service.status_file.empty()) return BadField(where, "status_file", "required");

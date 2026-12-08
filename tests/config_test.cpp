@@ -216,6 +216,25 @@ TEST(Config, DnsAndBackupServicesAreReadAndNeedTheirFields) {
         "status_file": "x", "host": "pi", "slo_target": 99}]})", "services[0].host");
 }
 
+TEST(Config, HttpServiceMayNameABearerTokenFile) {
+    const auto config = ParseConfig(R"({"agents": ["pi"], "services": [
+        {"name": "web", "type": "http", "url": "http://pi/", "slo_target": 99},
+        {"name": "api", "type": "http", "url": "http://pi/", "slo_target": 99,
+         "bearer_token_file": "/etc/dhm/grafana-token"}]})");
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    EXPECT_EQ(config->services[0].bearer_token_file, "");
+    EXPECT_EQ(config->services[1].bearer_token_file, "/etc/dhm/grafana-token");
+
+    for (const char* value : {"5", "\"\""}) {
+        ExpectBadField(std::string(R"({"agents": ["pi"], "services": [{"name": "a", "type": "http",
+            "url": "http://pi/", "slo_target": 99, "bearer_token_file": )") + value + "}]}",
+                       "services[0].bearer_token_file");
+    }
+    ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "bearer_token_file": "/x"}]})", "services[0].bearer_token_file");
+}
+
 TEST(Config, SloWindowIsInHoursOrDaysAndDefaultsTo30Days) {
     const auto none = ParseConfig(R"({"agents": ["pi"]})");
     const auto hours = ParseConfig(R"({"agents": ["pi"], "slo_window": "24h"})");

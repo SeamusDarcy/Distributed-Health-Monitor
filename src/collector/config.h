@@ -17,6 +17,7 @@ struct Service {
     std::string url;   // http only
     int min_status = 200;  // http only, the expected status range
     int max_status = 399;
+    std::string bearer_token_file;  // http only, empty for no token
     std::string query;  // dns only, the name looked up
     std::string status_file;  // backup only
     double slo_target = 0;  // percent

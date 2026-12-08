@@ -112,7 +112,8 @@ int main(int argc, char** argv) {
         config->services,
         [](const Service& service) {
             if (service.type == "http") {
-                return CheckHttp(service.url, service.min_status, service.max_status, service.timeout);
+                return CheckHttp(service.url, service.min_status, service.max_status, service.timeout,
+                                 service.bearer_token_file);
             }
             if (service.type == "dns") {
                 return CheckDns(service.host, service.port, service.query, service.timeout);

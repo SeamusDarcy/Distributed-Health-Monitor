@@ -304,7 +304,7 @@
 - SLO target -> the percent of checks that should pass, from 0 to 100 
 - Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set) 
 - Service rules -> unique name of a-z, 0-9 and - that no agent has either, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
-- Service types -> tcp needs host and port, http needs url and can have expected_status like [200, 399], dns needs host, port and query, backup needs status_file, a field of another type is rejected so a mix-up isn't ignored silently 
+- Service types -> tcp needs host and port, http needs url and can have expected_status like [200, 399] and bearer_token_file, dns needs host, port and query, backup needs status_file, a field of another type is rejected so a mix-up isn't ignored silently 
 - std::map -> list of keys with a value each, here it maps each service type to the fields it may have, so ParseService has one table instead of an if for every type 
 - expected_status -> list of the lowest and highest status that passes, whole numbers from 100 to 599 
 
@@ -556,3 +556,9 @@
 - Clock step -> chrony jumping the clock straight to the right time instead of slowing or speeding it, on 8 Dec it jumped the Pi forward 57 days about 48 s after boot
 - makestep 1 3 -> chrony setting that allows a step only in its first 3 updates and only when the clock is more than 1 s off, later errors are corrected slowly
 - Out of bounds samples -> Prometheus refuses samples older than what its database already holds, so the scrapes stamped 12 Oct were dropped instead of stored
+
+## Bearer token
+- Bearer token -> a secret string sent in the Authorization: Bearer header, whoever holds it is let in, so it's kept like a password
+- bearer_token_file -> optional field of an http service holding the path of a file with the token, so the secret itself never sits in config.json, a log line or an error
+- Read on every check -> the file is read again each time, so a new token works without a restart, and a missing or empty file fails only that service's check with an error naming the path
+- CURLAUTH_BEARER -> libcurl's option for sending a bearer token, it adds the header itself, so the token isn't built into a header string by hand

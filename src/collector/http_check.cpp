@@ -1,6 +1,8 @@
 #include "http_check.h"
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 
 #include <curl/curl.h>
 
@@ -12,9 +14,25 @@ namespace {
 // the body doesn't matter, but libcurl would print it without this
 size_t DiscardBody(char*, size_t size, size_t count, void*) { return size * count; }
 
+// the token without its trailing newline, or an error naming the file and never its contents
+std::string ReadToken(const std::filesystem::path& file, std::string& error) {
+    std::ifstream in(file);
+    if (!in) {
+        error = absl::StrCat("can't read token file ", file.string());
+        return "";
+    }
+    std::ostringstream text;
+    text << in.rdbuf();
+    std::string token = text.str();
+    while (!token.empty() && (token.back() == '\n' || token.back() == '\r')) token.pop_back();
+    if (token.empty()) error = absl::StrCat("token file ", file.string(), " is empty");
+    return token;
+}
+
 }  // namespace
 
-CheckResult CheckHttp(const std::string& url, int min_status, int max_status, absl::Duration timeout) {
+CheckResult CheckHttp(const std::string& url, int min_status, int max_status, absl::Duration timeout,
+                      const std::filesystem::path& bearer_token_file) {
     // once only, and safe to call from several workers
     static const CURLcode init = curl_global_init(CURL_GLOBAL_DEFAULT);
 
@@ -39,6 +57,14 @@ CheckResult CheckHttp(const std::string& url, int min_status, int max_status, ab
     curl_easy_setopt(handle.get(), CURLOPT_ERRORBUFFER, error_text);
     // libcurl would otherwise use signals for its timeouts, which breaks in threads
     curl_easy_setopt(handle.get(), CURLOPT_NOSIGNAL, 1L);
+    std::string token;
+    if (!bearer_token_file.empty()) {
+        std::string error;
+        token = ReadToken(bearer_token_file, error);
+        if (!error.empty()) return finish(error);
+        curl_easy_setopt(handle.get(), CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
+        curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, token.c_str());
+    }
 
     const CURLcode code = curl_easy_perform(handle.get());
     if (code == CURLE_OPERATION_TIMEDOUT) {

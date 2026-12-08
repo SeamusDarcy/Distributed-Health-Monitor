@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -14,7 +15,7 @@ using testing::HasSubstr;
 
 namespace {
 
-// answers every request on localhost with one status, and counts the requests
+// answers every request on localhost with one status, counts the requests and keeps the last one
 class FakeHttpServer {
 public:
     explicit FakeHttpServer(int status, std::string location = "")
@@ -24,6 +25,10 @@ public:
 
     std::string url() const { return "http://127.0.0.1:" + std::to_string(listener_.port()) + "/"; }
     int requests() const { return requests_; }
+    std::string last_request() const {
+        const std::lock_guard lock(mutex_);
+        return last_request_;
+    }
 
 private:
     void Serve(const std::stop_token& stop) {
@@ -32,7 +37,11 @@ private:
             if (poll(&wait, 1, 50) <= 0) continue;
             const int client = accept(listener_.fd(), nullptr, nullptr);
             char request[2048];
-            recv(client, request, sizeof(request), 0);
+            const ssize_t size = recv(client, request, sizeof(request), 0);
+            {
+                const std::lock_guard lock(mutex_);
+                last_request_.assign(request, size > 0 ? size : 0);
+            }
             ++requests_;
             send(client, response_.data(), response_.size(), 0);
             close(client);
@@ -42,6 +51,8 @@ private:
     Listener listener_;
     const std::string response_;
     std::atomic<int> requests_ = 0;
+    mutable std::mutex mutex_;
+    std::string last_request_;
     std::jthread thread_;  // last, so it stops before anything it uses is destroyed
 };
 
@@ -115,4 +126,28 @@ TEST(HttpCheck, FailsWithTimeoutWhenNoAnswerComes) {
     EXPECT_FALSE(result.passed);
     EXPECT_THAT(result.error, HasSubstr("timed out"));
     EXPECT_GE(result.latency, absl::Milliseconds(150));
+}
+
+TEST(HttpCheck, SendsTheTokenFileAsABearerHeaderWithoutItsNewline) {
+    FakeHttpServer server(200);
+    const auto root = WriteFixture(NewFixtureRoot(), "token", "secret-token\n");
+
+    const CheckResult result = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "token");
+
+    EXPECT_TRUE(result.passed) << result.error;
+    EXPECT_THAT(server.last_request(), HasSubstr("Authorization: Bearer secret-token\r\n"));
+}
+
+TEST(HttpCheck, MissingOrEmptyTokenFileFailsNamingThePathWithoutARequest) {
+    FakeHttpServer server(200);
+    const auto root = WriteFixture(NewFixtureRoot(), "empty", "\n");
+
+    const CheckResult missing = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "missing");
+    const CheckResult empty = CheckHttp(server.url(), 200, 399, absl::Seconds(2), root / "empty");
+
+    EXPECT_FALSE(missing.passed);
+    EXPECT_EQ(missing.error, "can't read token file " + (root / "missing").string());
+    EXPECT_FALSE(empty.passed);
+    EXPECT_EQ(empty.error, "token file " + (root / "empty").string() + " is empty");
+    EXPECT_EQ(server.requests(), 0);
 }
