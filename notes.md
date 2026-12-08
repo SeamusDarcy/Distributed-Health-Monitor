@@ -548,3 +548,11 @@
 - Reachable -> a rule with burn rate R can only fire when R times (1 - target) is 1 or less, as no more than every check can fail, so the fast burn covers targets from 93.1% and the slow burn from 83.3%, which takes in the 95% SSH and backup checks and, with the slow burn, the 90% laptop SSH check
 - window label -> on dhm_slo_burn_rate, 1h or 6h, the usual Prometheus way to export one measurement over several spans
 - Ticket tier -> the SRE Workbook's third rule, 10% of the budget in 3 days, raised as a ticket instead of a page, left out because the project has only phone alerts and no ticket queue
+
+## Clock incident
+- Real-time clock -> a battery-backed clock that keeps the time while a machine is off, the Pi 4 has none, so it boots with an old date until it gets the time over the network
+- clock-epoch -> the file /usr/lib/clock-epoch, systemd sets the clock to at least its date at boot, on the Pi that is 12 Oct 2026, so every boot starts there
+- chrony -> the Pi's time sync program, it asks NTP servers for the time
+- Clock step -> chrony jumping the clock straight to the right time instead of slowing or speeding it, on 8 Dec it jumped the Pi forward 57 days about 48 s after boot
+- makestep 1 3 -> chrony setting that allows a step only in its first 3 updates and only when the clock is more than 1 s off, later errors are corrected slowly
+- Out of bounds samples -> Prometheus refuses samples older than what its database already holds, so the scrapes stamped 12 Oct were dropped instead of stored
