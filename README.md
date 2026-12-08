@@ -12,10 +12,10 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 ## Start here
 
 - [Design and trade-offs](#design-and-trade-offs): the main decisions and what each one costs
-- [SLOs and alerting](#slos-and-alerting): when an incident opens, and the error-budget burn alert
+- [SLOs and alerting](#slos-and-alerting): when an incident opens, and the error-budget burn alerts
 - [Failure tests](#failure-tests): outages caused on purpose on the three machines, and the alerts they sent
 - [Postmortem](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
-- [Testing](#testing): what the 155 test cases cover
+- [Testing](#testing): what the 160 test cases cover
 
 ## Architecture
 
@@ -61,18 +61,21 @@ Alerts on the phone in the ntfy app, from the first evening on the three machine
 
 Each service has an SLO target: the share of its checks that should pass over the SLO window, 30 days by default. The error budget is the number of failed checks the target allows in that window. For `pihole-dns` at 99.5%, checked every 30 s, the window holds 86,400 checks and the budget is 432 failed checks.
 
-Two rules open an incident. Each incident sends one `[DOWN]` alert and one `[RESOLVED]` alert:
+Three rules open an incident. Each incident sends one `[DOWN]` alert and one `[RESOLVED]` alert:
 
 | Rule | Opens when | Resolves when | Catches |
 |---|---|---|---|
 | Incident | 3 checks in a row fail | 2 checks in a row pass | a service that is down |
-| Fast burn | the failures in the last hour reach 10% of the window's budget | the last hour drops below that line | a service that fails often but never 3 times in a row, and so never opens an incident |
+| Fast burn | the failures in the last hour reach 2% of the window's budget, and the burn rate over the last 5 minutes is at least 14.4 | either window drops below its line | a service that would use up its 30-day budget in about 2 days |
+| Slow burn | the failures in the last 6 hours reach 5% of the budget, and the burn rate over the last 30 minutes is at least 6 | either window drops below its line | a service that would use it up in 5 days |
 
-Using 10% of the budget in an hour would use up the whole 30-day budget in 10 hours. For `pihole-dns` the line is 44 failed checks in an hour, out of 120.
+The two burn rules are the paging rules of the multi-window, multi-burn-rate alerts in Google's SRE Workbook. They also catch a service that fails often but never 3 times in a row, and so never opens an incident. The long window decides whether enough of the budget has gone to be worth an alert. The short window checks that the service is still failing, so the alert resolves within minutes of a recovery, not when the failures leave the long window. A short window is never shorter than 2 check intervals, so the 5-minute backup check always has a result in it.
 
-The burn rate is the failure ratio of the last hour divided by the ratio the target allows, so 1 means the service is using its budget exactly as fast as the target allows, and 10 means ten times faster. The uptime, budget left and burn rate of every service are on the dashboard, in `dhmctl status` and in the metrics.
+For `pihole-dns` the fast burn line is 9 failed checks in an hour (2% of 432 is 8.64), and the slow burn line is 22 in 6 hours (21.6).
 
-The fast burn rule has a limit. An hour holds 120 checks at a 30 s interval, so its line can only be reached for targets above about 98.6%. In this config it covers the 99% and 99.5% services, while the desktop and laptop SSH checks (95% and 90%) and the 5-minute backup check rely on the 3-failure rule alone. A second, longer window, as in the multi-window burn-rate alerts of Google's SRE Workbook, would cover them.
+The burn rate is the failure ratio over a window divided by the ratio the target allows, so 1 means the service is using its budget exactly as fast as the target allows, and 10 means ten times faster. The uptime, budget left and the 1 h and 6 h burn rates of every service are on the dashboard, in `dhmctl status` and in the metrics.
+
+A rule with burn rate R can only fire when R × (1 − target) is at most 1, as at most every check can fail. So the fast burn covers targets of 93.1% and up, and the slow burn 83.3% and up. Every service in the config is covered: the 99% and 99.5% services, desktop SSH and the backup check (95%) by both rules, and laptop SSH (90%) by the slow burn. The single rule these replaced, 10% of the budget in an hour, needed a target of at least 98.6% and missed all three. The laptop is often off, so a `laptop-ssh slow burn` alert opens next to its `[DOWN]` when it has been off for about 3.6 of the last 6 hours.
 
 ## Failure tests
 
@@ -135,13 +138,17 @@ Found by the failure tests. Times are from the ntfy topic's message log.
 
 ## Testing
 
-155 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
+160 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
 
-- **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
+- **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast and slow burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
 - **Config.** Each field and each kind of wrong value, so a bad file is refused at start with the field named.
 - **Checks.** The HTTP, TCP, DNS and backup checks against local servers and files, including refused connections and timeouts.
 - **Agent.** The metric readers against sample `/proc` and `/sys` files, the report buffer and the retries.
 - **Whole programs.** Smoke tests send real gRPC reports to a collector on a free port. Binary tests start the real collector and agent, and check that they refuse to start without a valid config or name. The watchdog tests run its alert rule against a collector that answers and one that doesn't.
+
+## Next steps
+
+- **A ticket tier for slow budget loss.** The SRE Workbook adds a third burn rule, 10% of the budget in 3 days, which raises a ticket instead of paging. It is left out because the project has no ticket queue, only phone alerts.
 
 ## Build
 

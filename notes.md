@@ -537,3 +537,4 @@
 - Reachable -> a rule with burn rate R can only fire when R times (1 - target) is 1 or less, as no more than every check can fail, so the fast burn covers targets from 93.1% and the slow burn from 83.3%, which takes in the 95% SSH and backup checks and, with the slow burn, the 90% laptop SSH check
 - window label -> on dhm_slo_burn_rate, 1h or 6h, the usual Prometheus way to export one measurement over several spans
 - BURN 1H and BURN 6H -> the two burn rate columns of dhmctl status, to be read against the 14.4 and 6 lines
+- Ticket tier -> the SRE Workbook's third rule, 10% of the budget in 3 days, raised as a ticket instead of a page, left out because the project has only phone alerts and no ticket queue
