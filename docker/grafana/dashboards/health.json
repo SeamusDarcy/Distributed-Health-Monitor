@@ -716,6 +716,7 @@
     },
     {
       "id": 12,
+      "description": "Burn rate is how fast each service uses its error budget, where 1 means exactly on budget. Thick lines are the last hour and thin lines the last 6 hours; crossing the red dashed line (14.4) or the orange one (6) opens the fast or slow burn alert, if the other window agrees.",
       "type": "timeseries",
       "title": "Burn rate 1 h / 6 h (alerts at 14.4, 6)",
       "datasource": {
@@ -742,9 +743,14 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "min": 0,
+          "min": -2,
+          "max": 250,
           "custom": {
-            "axisSoftMax": 15,
+            "scaleDistribution": {
+              "type": "symlog",
+              "log": 10,
+              "linearThreshold": 10
+            },
             "thresholdsStyle": {
               "mode": "dashed"
             }
