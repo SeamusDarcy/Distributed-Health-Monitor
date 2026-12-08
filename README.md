@@ -4,7 +4,7 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 
 - An **agent** on each machine sends a health report (CPU, memory, disk, uptime, and temperature where there is a sensor) every 10 seconds over gRPC.
 - The **collector** on the Pi tracks each agent as UNKNOWN, UP or DOWN, and checks the services: Grafana, Caddy and the Pi-hole web UI over HTTP, Pi-hole DNS, SSH on each machine, and the nightly restic backup.
-- It keeps an SLO and error budget per service, and sends one ntfy alert per incident to a phone, then a resolved message.
+- It keeps an SLO and error budget per service, alerts on fast and slow error-budget burn with the multi-window rules of Google's SRE Workbook, and sends one ntfy alert per incident to a phone, then a resolved message.
 - It exports everything as Prometheus metrics, shown on a Grafana dashboard.
 - A **watchdog** on the laptop checks the collector itself, and alerts directly when the collector is down.
 - `dhmctl status` prints every agent and service in the terminal.
@@ -51,6 +51,7 @@ Alerts on the phone in the ntfy app, from the first evening on the three machine
 - **An agent is DOWN after 3 missed intervals and UP again after 2 on-time reports.** One late report on a busy hotspot doesn't alert, and a flapping machine doesn't alert again and again.
 - **One incident rule everywhere: open after 3 failures in a row, resolve after 2 successes.** The collector and the watchdog share it, and a service that keeps failing sends one alert, not one per check.
 - **A service outage alerts 60 to 90 s after it starts.** Services are checked every 30 s, and an incident opens on the third failure in a row, so stopping Pi-hole alerted after 79 s. Alerting on the first failure would page for a single dropped check over the hotspot. Checking more often is the way to detect faster.
+- **A burn alert needs a long and a short window to agree.** The long window (1 h or 6 h) decides whether enough of the budget has gone to be worth an alert, and the short one (5 or 30 minutes) lets it resolve within minutes of a recovery instead of when the failures leave the long window. The cost is a second window to explain, and a machine that is often off, like the laptop, opens a slow burn alert next to its `[DOWN]`.
 - **SLO history is kept in memory in one-minute buckets and saved to one JSON file, with the open incidents.** A database would add a service to run and back up. The cost is that the history lives on the Pi only. Saving the incidents means a restarted collector doesn't alert again for an outage it already reported, though a crash loses the last 60 s of changes: an incident opened in that time alerts again, and one resolved in that time sends a second resolved message.
 - **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
 - **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
@@ -69,7 +70,7 @@ Three rules open an incident. Each incident sends one `[DOWN]` alert and one `[R
 | Fast burn | the failures in the last hour reach 2% of the window's budget, and the burn rate over the last 5 minutes is at least 14.4 | either window drops below its line | a service that would use up its 30-day budget in about 2 days |
 | Slow burn | the failures in the last 6 hours reach 5% of the budget, and the burn rate over the last 30 minutes is at least 6 | either window drops below its line | a service that would use it up in 5 days |
 
-The two burn rules are the paging rules of the multi-window, multi-burn-rate alerts in Google's SRE Workbook. They also catch a service that fails often but never 3 times in a row, and so never opens an incident. The long window decides whether enough of the budget has gone to be worth an alert. The short window checks that the service is still failing, so the alert resolves within minutes of a recovery, not when the failures leave the long window. A short window is never shorter than 2 check intervals, so the 5-minute backup check always has a result in it.
+The two burn rules are the paging rules of the multi-window, multi-burn-rate alerts in Google's SRE Workbook. They also catch a service that fails often but never 3 times in a row, and so never opens an incident. The long window decides whether enough of the budget has gone to be worth an alert. The short window checks that the service is still failing, so the alert resolves within minutes of a recovery, not when the failures leave the long window. A short window is never shorter than 2 check intervals, so the 5-minute backup check always has a result in it. Every window is counted in the one-minute buckets the SLO history is kept in, so the 5-minute window holds between 4 and 5 minutes of results, and the 30-minute window between 29 and 30.
 
 For `pihole-dns` the fast burn line is 9 failed checks in an hour (2% of 432 is 8.64), and the slow burn line is 22 in 6 hours (21.6).
 
@@ -107,6 +108,15 @@ Two reports sent at 22:59:38 straight to the collector's `Report` RPC, one with 
 - Both got `INVALID_ARGUMENT`: `agent_name: must not be empty` and `disk_used_percent: 150 is outside 0 to 100`.
 - The collector logged each one as a `rejected report` warning and kept running. The laptop's next real report was accepted 2 s later.
 - `dhm_rejected_reports_total` went up by 1 for `empty_name` and 1 for `disk_used_percent`, which the dashboard's rejected reports panel draws. A rejected report sends no alert.
+
+### Burn alerts on one machine
+
+Run on the laptop, with the collector checking one TCP service, `flaky`, on a local port nothing listened on: a 95% target over a 24 h window, so a budget of 144 failed checks, a fast burn line of 2.88 and a slow burn line of 7.2. Times are from the ntfy topic's message log, counted from the collector start.
+
+- `[DOWN] flaky` and `[DOWN] flaky fast burn` arrived at 61 s, after 3 failed checks, and `[DOWN] flaky slow burn` at 211 s, after 8. The metrics and `dhmctl status` showed a burn rate of 20 for both the 1 h and 6 h windows, the most a 95% target allows.
+- At 270 s a listener was started on the port, so the checks passed again with 10 failures recorded.
+- `[RESOLVED] flaky` arrived 61 s later and `[RESOLVED] flaky fast burn` 91 s later, as the 5-minute window dropped below its line.
+- `[RESOLVED] flaky slow burn` arrived 721 s later, when passes outnumbered the failures in its 30-minute window enough to drop below a burn rate of 6. All 10 failures were still inside the 1 h and 6 h windows, so without the short windows both alerts would have stayed open for up to an hour and 6 hours.
 
 ## Postmortem: repeated alerts after a collector restart
 
@@ -148,6 +158,7 @@ Found by the failure tests. Times are from the ntfy topic's message log.
 
 ## Next steps
 
+- **Canary rollouts with automatic rollback.** A `dhmctl rollout` command would install a new agent version on one machine first, compare its rejected reports, missed reports, check failures and burn rate with the machines still on the old version, and promote the release or roll it back on its own.
 - **A ticket tier for slow budget loss.** The SRE Workbook adds a third burn rule, 10% of the budget in 3 days, which raises a ticket instead of paging. It is left out because the project has no ticket queue, only phone alerts.
 
 ## Build
