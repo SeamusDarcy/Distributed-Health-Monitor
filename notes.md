@@ -512,6 +512,9 @@
 
 ## README
 - SVG -> an image format written as text, used for the architecture diagram so GitHub shows it whole at a fixed size and it can still be edited like code
+- details block -> an HTML tag GitHub shows as a closed section that opens on a click, used to fold the deploy steps so the page opens on the design, failure tests and postmortem
+- Blameless postmortem -> a write-up of an incident with its impact, timeline, root cause, fix and lessons, about what in the system let it happen rather than who made a mistake
+- Multi-window burn rate -> burn-rate alerts that look at a short and a longer window together, from Google's SRE Workbook, the way to cover services the one-hour fast burn line can't reach
 
 ## Failure tests
 - Failure test -> breaking one thing on purpose on the real machines, to see that it's noticed and which alerts arrive

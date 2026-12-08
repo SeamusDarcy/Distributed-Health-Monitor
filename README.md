@@ -9,6 +9,14 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 - A **watchdog** on the laptop checks the collector itself, and alerts directly when the collector is down.
 - `dhmctl status` prints every agent and service in the terminal.
 
+## Start here
+
+- [Design and trade-offs](#design-and-trade-offs): the main decisions and what each one costs
+- [SLOs and alerting](#slos-and-alerting): when an incident opens, and the error-budget burn alert
+- [Failure tests](#failure-tests): outages caused on purpose on the three machines, and the alerts they sent
+- [Postmortem](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
+- [Testing](#testing): what the 155 test cases cover
+
 ## Architecture
 
 ![Architecture: agents on the laptop, desktop and Pi report to the collector on the Pi](docs/architecture.svg)
@@ -35,9 +43,109 @@ Alerts on the phone in the ntfy app, from the first evening on the three machine
 
 <img src="docs/alerts.png" alt="ntfy alerts on a phone: DOWN and RESOLVED messages for desktop, backup, desktop-ssh and laptop-ssh" width="300">
 
+## Design and trade-offs
+
+- **Agents push reports over gRPC, and Prometheus only scrapes the collector.** Prometheus with node_exporter would give machine metrics with no code, but the collector has to own liveness, buffering through outages and incidents itself.
+- **The collector core is a plain class that takes events with the time passed in.** Reports, check results and clock ticks go in, and status and alerts come out, so every rule is tested with chosen times and no sleeps.
+- **An agent keeps up to 30 unsent reports and retries with backoff.** Reports from a short outage arrive late but in order. After a long outage only the newest 30 arrive, which keeps memory fixed.
+- **An agent is DOWN after 3 missed intervals and UP again after 2 on-time reports.** One late report on a busy hotspot doesn't alert, and a flapping machine doesn't alert again and again.
+- **One incident rule everywhere: open after 3 failures in a row, resolve after 2 successes.** The collector and the watchdog share it, and a service that keeps failing sends one alert, not one per check.
+- **A service outage alerts 60 to 90 s after it starts.** Services are checked every 30 s, and an incident opens on the third failure in a row, so stopping Pi-hole alerted after 79 s. Alerting on the first failure would page for a single dropped check over the hotspot. Checking more often is the way to detect faster.
+- **SLO history is kept in memory in one-minute buckets and saved to one JSON file, with the open incidents.** A database would add a service to run and back up. The cost is that the history lives on the Pi only. Saving the incidents means a restarted collector doesn't alert again for an outage it already reported, though a crash loses the last 60 s of changes: an incident opened in that time alerts again, and one resolved in that time sends a second resolved message.
+- **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
+- **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
+- **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine, downloading only prometheus-cpp, which has no package. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
+- **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.
+
+## SLOs and alerting
+
+Each service has an SLO target: the share of its checks that should pass over the SLO window, 30 days by default. The error budget is the number of failed checks the target allows in that window. For `pihole-dns` at 99.5%, checked every 30 s, the window holds 86,400 checks and the budget is 432 failed checks.
+
+Two rules open an incident. Each incident sends one `[DOWN]` alert and one `[RESOLVED]` alert:
+
+| Rule | Opens when | Resolves when | Catches |
+|---|---|---|---|
+| Incident | 3 checks in a row fail | 2 checks in a row pass | a service that is down |
+| Fast burn | the failures in the last hour reach 10% of the window's budget | the last hour drops below that line | a service that fails often but never 3 times in a row, and so never opens an incident |
+
+Using 10% of the budget in an hour would use up the whole 30-day budget in 10 hours. For `pihole-dns` the line is 44 failed checks in an hour, out of 120.
+
+The burn rate is the failure ratio of the last hour divided by the ratio the target allows, so 1 means the service is using its budget exactly as fast as the target allows, and 10 means ten times faster. The uptime, budget left and burn rate of every service are on the dashboard, in `dhmctl status` and in the metrics.
+
+The fast burn rule has a limit. An hour holds 120 checks at a 30 s interval, so its line can only be reached for targets above about 98.6%. In this config it covers the 99% and 99.5% services, while the desktop and laptop SSH checks (95% and 90%) and the 5-minute backup check rely on the 3-failure rule alone. A second, longer window, as in the multi-window burn-rate alerts of Google's SRE Workbook, would cover them.
+
+## Failure tests
+
+Run on the three machines. Times are from the ntfy topic's message log.
+
+### Stop the Pi-hole container
+
+`sudo docker stop dhm-pihole-1` on the Pi at 22:51:16.
+
+- The DNS check got `Connection refused` and the web UI check could not connect to port 8080.
+- After 3 failed checks, `[DOWN] pihole-dns` and `[DOWN] pihole-web` arrived at 22:52:35, 79 s after the stop. `dhmctl status` showed both as failed with an open incident.
+- `docker start` at 22:52:43 brought `[RESOLVED] pihole-dns` and `[RESOLVED] pihole-web` at 22:53:35, each "Lasted 1m".
+
+### Kill the collector
+
+First with `sudo systemctl kill -s KILL dhm-collector` on the Pi at 22:53:51. systemd started it again at 22:53:55, within one watchdog interval, so the watchdog sent nothing.
+
+Then with `sudo systemctl stop dhm-collector` at 22:56:14, so it stayed down:
+
+- The watchdog on the laptop failed to reach it 3 times, every 30 s, and sent `[DOWN] collector` with `Connection refused` at 22:57:44, 90 s after the stop.
+- `systemctl start` at 22:57:48 brought `[RESOLVED] collector`, "Lasted 1m", at 22:58:44.
+
+The desktop's SSH check was already failing, and each collector start sent `[DOWN] desktop-ssh` again. The [postmortem](#postmortem-repeated-alerts-after-a-collector-restart) covers the cause and the fix.
+
+### Send a malformed report
+
+Two reports sent at 22:59:38 straight to the collector's `Report` RPC, one with an empty agent name and one from `laptop` with disk at 150%:
+
+- Both got `INVALID_ARGUMENT`: `agent_name: must not be empty` and `disk_used_percent: 150 is outside 0 to 100`.
+- The collector logged each one as a `rejected report` warning and kept running. The laptop's next real report was accepted 2 s later.
+- `dhm_rejected_reports_total` went up by 1 for `empty_name` and 1 for `disk_used_percent`, which the dashboard's rejected reports panel draws. A rejected report sends no alert.
+
+## Postmortem: repeated alerts after a collector restart
+
+Found by the failure tests. Times are from the ntfy topic's message log.
+
+**Impact.** Each collector start sent `[DOWN] desktop-ssh` again for an outage that was already reported and still open. It happened twice. No outage was missed, but a repeated alert reads as a new outage, and alerts that repeat teach people to ignore them.
+
+**Timeline**
+
+| Time | Event |
+|---|---|
+| 22:53:51 | Collector killed with SIGKILL. systemd started it again at 22:53:55. |
+| about a minute later | `[DOWN] desktop-ssh` sent again |
+| 22:56:14 | Collector stopped |
+| 22:57:48 | Collector started |
+| about a minute later | `[DOWN] desktop-ssh` sent again |
+| 23:15:12 | Restart with the fix: no alert in the next 150 s, and `dhmctl status` still showed the incident open |
+
+**Root cause.** The collector saved its SLO history to disk but kept its open incidents only in memory. After a start, every incident rule began again from OK, so the SSH check, still failing, opened a new incident on its third failure and alerted.
+
+**Fix.** The collector now saves its open incidents, with the time each opened, in the same file as the SLO history, and reopens them on start without an alert. When the service recovers, the `[RESOLVED]` alert counts the outage from when it first opened. A saved incident for a service no longer in the config is dropped.
+
+**What is left.** The file is saved every 60 s, so a crash loses up to a minute of changes: an incident opened in that time alerts again, and one resolved in that time sends a second resolved message.
+
+**Lessons**
+
+- A restart is a normal event, so any state that decides who gets alerted has to survive one.
+- The bug needed a real restart while a service was already failing, which no unit test had set up. Tests for that case came with the fix.
+
+## Testing
+
+155 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
+
+- **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
+- **Config.** Each field and each kind of wrong value, so a bad file is refused at start with the field named.
+- **Checks.** The HTTP, TCP, DNS and backup checks against local servers and files, including refused connections and timeouts.
+- **Agent.** The metric readers against sample `/proc` and `/sys` files, the report buffer and the retries.
+- **Whole programs.** Smoke tests send real gRPC reports to a collector on a free port. Binary tests start the real collector and agent, and check that they refuse to start without a valid config or name. The watchdog tests run its alert rule against a collector that answers and one that doesn't.
+
 ## Build
 
-With CMake, using the system packages listed under [Deploy](#2-build-and-install). prometheus-cpp has no Ubuntu or Fedora package, so CMake downloads a pinned copy of it while configuring:
+With CMake, using the system packages listed in step 2 of [Deploy](#deploy). prometheus-cpp has no Ubuntu or Fedora package, so CMake downloads a pinned copy of it while configuring:
 
 ```sh
 cmake -S . -B build -G Ninja
@@ -104,6 +212,9 @@ The system runs on three machines joined by Tailscale: a Raspberry Pi 4 on Ubunt
 | `pi` | collector, agent, Docker Compose services (Grafana, Prometheus, Caddy, Pi-hole), restic backup timer |
 | `desktop` | agent, SSH server, restic repository |
 | `laptop` | agent, watchdog |
+
+<details>
+<summary>Deploy steps, from Tailscale to the final check</summary>
 
 ### 1. Tailscale, on every machine
 
@@ -252,46 +363,4 @@ dhmctl status --collector=pi:50051
 
 All three agents show UP and every service shows its last result. The dashboard is at <http://pi:3000>.
 
-## Design and trade-offs
-
-- **Agents push reports over gRPC, and Prometheus only scrapes the collector.** Prometheus with node_exporter would give machine metrics with no code, but the collector has to own liveness, buffering through outages and incidents itself.
-- **The collector core is a plain class that takes events with the time passed in.** Reports, check results and clock ticks go in, and status and alerts come out, so every rule is tested with chosen times and no sleeps.
-- **An agent keeps up to 30 unsent reports and retries with backoff.** Reports from a short outage arrive late but in order. After a long outage only the newest 30 arrive, which keeps memory fixed.
-- **An agent is DOWN after 3 missed intervals and UP again after 2 on-time reports.** One late report on a busy hotspot doesn't alert, and a flapping machine doesn't alert again and again.
-- **One incident rule everywhere: open after 3 failures in a row, resolve after 2 successes.** The collector and the watchdog share it, and a service that keeps failing sends one alert, not one per check.
-- **SLO history is kept in memory in one-minute buckets and saved to one JSON file, with the open incidents.** A database would add a service to run and back up. The cost is that the history lives on the Pi only. Saving the incidents means a restarted collector doesn't alert again for an outage it already reported, though a crash loses the last 60 s of changes: an incident opened in that time alerts again, and one resolved in that time sends a second resolved message.
-- **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
-- **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
-- **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine, downloading only prometheus-cpp, which has no package. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
-- **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.
-
-## Failure tests
-
-Run on the three machines. Times are from the ntfy topic's message log.
-
-### Stop the Pi-hole container
-
-`sudo docker stop dhm-pihole-1` on the Pi at 22:51:16.
-
-- The DNS check got `Connection refused` and the web UI check could not connect to port 8080.
-- After 3 failed checks, `[DOWN] pihole-dns` and `[DOWN] pihole-web` arrived at 22:52:35, 79 s after the stop. `dhmctl status` showed both as failed with an open incident.
-- `docker start` at 22:52:43 brought `[RESOLVED] pihole-dns` and `[RESOLVED] pihole-web` at 22:53:35, each "Lasted 1m".
-
-### Kill the collector
-
-First with `sudo systemctl kill -s KILL dhm-collector` on the Pi at 22:53:51. systemd started it again at 22:53:55, within one watchdog interval, so the watchdog sent nothing.
-
-Then with `sudo systemctl stop dhm-collector` at 22:56:14, so it stayed down:
-
-- The watchdog on the laptop failed to reach it 3 times, every 30 s, and sent `[DOWN] collector` with `Connection refused` at 22:57:44, 90 s after the stop.
-- `systemctl start` at 22:57:48 brought `[RESOLVED] collector`, "Lasted 1m", at 22:58:44.
-
-The desktop's SSH check was already failing, and each collector start forgot that its incident was open, so each start sent `[DOWN] desktop-ssh` again, about a minute later. The collector now saves its open incidents with the SLO history and reopens them on start without an alert. With that change on the Pi, a restart at 23:15:12 sent no alert in the next 150 s, and `dhmctl status` still showed desktop-ssh's incident as open.
-
-### Send a malformed report
-
-Two reports sent at 22:59:38 straight to the collector's `Report` RPC, one with an empty agent name and one from `laptop` with disk at 150%:
-
-- Both got `INVALID_ARGUMENT`: `agent_name: must not be empty` and `disk_used_percent: 150 is outside 0 to 100`.
-- The collector logged each one as a `rejected report` warning and kept running. The laptop's next real report was accepted 2 s later.
-- `dhm_rejected_reports_total` went up by 1 for `empty_name` and 1 for `disk_used_percent`, which the dashboard's rejected reports panel draws. A rejected report sends no alert.
+</details>
