@@ -15,7 +15,8 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 - [SLOs and alerting](#slos-and-alerting): when an incident opens, and the error-budget burn alerts
 - [Failure tests](#failure-tests): outages caused on purpose on the three machines, and the alerts they sent
 - [Postmortem](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
-- [Testing](#testing): what the 161 test cases cover
+- [Postmortem](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock): a real outage the monitor missed, and its fix
+- [Testing](#testing): what the 164 test cases cover
 
 ## Architecture
 
@@ -175,9 +176,42 @@ Found by the failure tests. Times are from the ntfy topic's message log.
 - A restart is a normal event, so any state that decides who gets alerted has to survive one.
 - The bug needed a real restart while a service was already failing, which no unit test had set up. Tests for that case came with the fix.
 
+## Postmortem: empty dashboard after the Pi booted with a wrong clock
+
+Not caused on purpose: found on 8 Dec 2026 while taking dashboard screenshots. Times are UTC, from the Pi's journal and Grafana's log.
+
+**Impact.** The Grafana dashboard showed "No data" on every panel for about 50 minutes. No data was lost: Prometheus kept scraping, and after the fix the dashboard showed history back to 21:13. No alert fired, because the collector's `grafana` check kept passing.
+
+**Timeline**
+
+| Time | Event |
+|---|---|
+| 21:11:46 | The Pi boots. It has no battery-backed clock, so it starts at 12 Oct 2026, 07:00 |
+| about 21:12:21 | Docker starts Grafana 13.3.2, which rejects its Prometheus plugin: "plugin 'prometheus' has an invalid signature". Downloading it again fails, as TLS sees a certificate that is "not yet valid" |
+| 21:12:34 | chrony reaches an NTP server and steps the clock forward 57.6 days, 48 s after boot |
+| 21:12 to 22:01 | Dashboard empty. The `grafana` check, which calls `/api/health`, passes throughout |
+| about 22:01 | Noticed in the browser. `/api/datasources/uid/prometheus/health` answers 404 "Plugin not registered" |
+| 22:02:42 | Grafana restarted by hand, now with the right time. The dashboard shows data again |
+
+**Root cause.** Docker and the collector started 15 to 35 s after boot, before chrony fixed the clock. Grafana checks plugin signatures against the current time, and with the clock 57 days behind it refused the Prometheus plugin and didn't try again once the time was right. The monitor missed it because the check tested that Grafana's web server answers, not that its data source works.
+
+**Fix**
+
+- **Docker and the collector wait for the clock.** `chrony-wait` is enabled and a drop-in orders both after `time-sync.target` (Deploy step 4). Re-run by rebooting the Pi, which again started 57.7 days behind: chrony stepped the clock 48.4 s after boot, and the collector and Docker started at 49.3 s, right after it. Grafana started with the right time and loaded every plugin.
+- **They still start when the time never comes.** Re-run with `chrony-wait` made to never finish: it gave up 180 s after it began, and the collector and Docker started at once after that, about 3 minutes late.
+- **The `grafana` check tests the data source.** It calls `/api/datasources/uid/prometheus/health` with a read-only Grafana token kept in its own file (`bearer_token_file`). That endpoint answered 404 during the outage while `/api/health` passed.
+- **The four images are pinned** to the versions that ran that day, so a pull can't bring in different Grafana behaviour.
+
+**What is left.** The new check hasn't yet been seen to fail on the Pi. Moving the installed Prometheus plugin aside wasn't enough to break the data source: Grafana 13.3.2 then loads an older copy bundled in its image, and the data source stays healthy. With no network at boot, Docker and the collector start about 3 minutes late, with whatever clock the Pi has.
+
+**Lessons**
+
+- Anything that checks certificates, signatures or time windows has to wait for a trusted clock, and this Pi boots with a wrong one every time.
+- A health check should test what users depend on. "The process answers" isn't "the service works".
+
 ## Testing
 
-161 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
+164 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
 
 - **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast and slow burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
 - **Config.** Each field and each kind of wrong value, so a bad file is refused at start with the field named.
