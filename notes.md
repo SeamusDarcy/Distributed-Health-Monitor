@@ -29,6 +29,8 @@
 - Burn rate metric -> dhm_slo_burn_rate_1h is now dhm_slo_burn_rate with a window label of 1h or 6h, because there are two windows now and one name with a label lets one dashboard query draw both
 - Burn rate panel -> its axis is now a fixed symlog scale from -2 to 250, the 1h lines are drawn thicker and it has a description, because Grafana sizes the axis from the data alone, so the dashed alert lines could fall off it, a line at 0 lay half cut off on the bottom edge, and a 99.5% service at 200 squashed both alert lines together at the bottom
 - Static collector user -> the collector now runs as the system user dhm-collector instead of a DynamicUser, because a DynamicUser's group only exists while the service runs, so chown root:dhm-collector on /etc/dhm/config.json fails while it's stopped, and on the Pi systemd moved the old SLO folder over but left it owned by 65534, so the first save failed with could not write /var/lib/dhm/slo.json.tmp until it was chowned
+- Boot order -> Docker and the collector now wait for time-sync.target, because on 8 Dec the Pi booted believing it was 12 Oct, Docker started Grafana before chrony fixed the clock, Grafana rejected its Prometheus plugin's signature as invalid, and the dashboard stayed empty for about 50 minutes until Grafana was restarted by hand
+- Grafana check -> now calls /api/datasources/uid/prometheus/health with a token instead of /api/health, because during the 8 Dec incident /api/health kept passing while the data source answered 404 Plugin not registered and every panel showed No data
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -579,3 +581,11 @@
 - latest -> a tag that moves to each new release, so a pull or a fresh machine can bring a different Grafana with different behaviour without any change in the repo
 - Pinned tag -> an exact version like caddy:2.11.9, so every pull gets the version that was tested, upgrading becomes a deliberate change to compose.yaml
 - Digest -> the sha256 of an image's contents, the one thing that can never point at other contents, kept out of compose.yaml because a version tag is readable and enough for a home setup
+
+## Waiting for the clock
+- time-sync.target -> a systemd point in the boot that is reached once the clock is known to be right, services ordered after it start with the real time
+- chrony-wait -> a service that waits until chrony has synced the clock and then lets time-sync.target be reached, it gives up after 180 s
+- Drop-in -> a small file in /etc/systemd/system/<unit>.service.d/ that adds settings to a unit without changing its own file, used here for docker.service, which comes from Ubuntu
+- Wants= and After= -> Wants pulls time-sync.target into the boot, After makes the service wait for it, together they delay the start without making it depend on the time arriving
+- Wants= instead of Requires= -> with Requires a chrony-wait timeout would stop Docker and the collector from starting at all, with Wants they start about 3 minutes late on whatever clock the Pi has
+- short-monotonic -> journalctl -o short-monotonic prints seconds since boot instead of the clock time, so a boot with a 57-day clock jump still reads in order, chrony's wrong by line shows 0.000000 there, so its stepped line gives the real time

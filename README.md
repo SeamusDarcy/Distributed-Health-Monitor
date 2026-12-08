@@ -331,6 +331,18 @@ ping -c 1 desktop
 
 With a plain file Tailscale writes its own resolver, 100.100.100.100, into `/etc/resolv.conf`. It answers for the Tailscale hostnames and passes every other name on to 1.1.1.1.
 
+The Pi has no battery-backed clock, so it boots with an old date until chrony gets the time over the network. Make Docker and the collector wait for that, so Grafana doesn't reject its plugins and the collector doesn't time its checks across a 2-month jump:
+
+```sh
+sudo systemctl enable chrony-wait
+for unit in docker dhm-collector; do
+    sudo install -D -m 644 systemd/wait-for-time-sync.conf /etc/systemd/system/$unit.service.d/wait-for-time-sync.conf
+done
+sudo systemctl daemon-reload
+```
+
+The drop-in uses `Wants=`, not `Requires=`, so they still start if the time never comes: with no network at boot, `chrony-wait` gives up after 180 s and Docker and the collector start about 3 minutes late, with whatever clock the Pi has.
+
 Then start the services from the repository folder:
 
 ```sh
