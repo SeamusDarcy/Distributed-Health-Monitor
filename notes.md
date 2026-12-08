@@ -531,6 +531,11 @@
 - SIGKILL -> ends a program at once with no chance to clean up, systemd sees a crash and starts it again after waiting 2 s, set by RestartSec
 - systemctl stop -> ends a service on purpose, so systemd leaves it stopped
 - ntfy message log -> ntfy.sh keeps a topic's recent messages, and adding /json?poll=1 to the topic's address lists them with their times
+- fallocate -> sets disk space aside for a file without writing anything, so filling a large disk to 92% takes a second and deleting the file frees it just as fast
+- Node loss -> one machine drops off the network while it keeps running, tested by turning off the laptop's Wi-Fi
+- Network partition -> machines are cut off from each other and the outside world, tested by turning off the hotspot all three share
+- Head-of-line blocking -> the alert at the front of a queue holds up every alert behind it, here each unsendable alert held the rest for about 42 s of retries
+- Lone resolved alert -> a [RESOLVED] that arrives without its [DOWN], here from the watchdog on the laptop, which couldn't send its [DOWN] while offline and then saw the collector again
 
 ## Multi-window burn-rate alerts
 - Burn rule -> one row of a small table, a name, a long window with a share of the budget, and a short window with a burn rate, one function checks every row

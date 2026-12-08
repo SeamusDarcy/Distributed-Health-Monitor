@@ -80,7 +80,7 @@ A rule with burn rate R can only fire when R × (1 − target) is at most 1, as 
 
 ## Failure tests
 
-Run on the three machines. Times are from the ntfy topic's message log.
+Run on the three machines. Times are from the ntfy topic's message log and the programs' logs.
 
 ### Stop the Pi-hole container
 
@@ -108,6 +108,34 @@ Two reports sent at 22:59:38 straight to the collector's `Report` RPC, one with 
 - Both got `INVALID_ARGUMENT`: `agent_name: must not be empty` and `disk_used_percent: 150 is outside 0 to 100`.
 - The collector logged each one as a `rejected report` warning and kept running. The laptop's next real report was accepted 2 s later.
 - `dhm_rejected_reports_total` went up by 1 for `empty_name` and 1 for `disk_used_percent`, which the dashboard's rejected reports panel draws. A rejected report sends no alert.
+
+### Fill the desktop's disk
+
+`fallocate` made a 743 GB file on the desktop at 21:19:52, taking its disk to 92%.
+
+- After 3 reports at or above 90%, `[DOWN] desktop disk` with "disk 91.999% used" arrived at 21:20:15, 23 s later.
+- The file was deleted at 21:20:20. After 2 reports below 85%, `[RESOLVED] desktop disk`, "Lasted 20s", arrived at 21:20:34.
+
+### Cut the laptop off the network
+
+The laptop's Wi-Fi was turned off for about 2.5 minutes. Its last report reached the collector at 21:33:20.
+
+- `[DOWN] laptop` with "no report for 30s" arrived at 21:33:51, and `[DOWN] laptop-ssh` at 21:34:58, after 3 failed checks.
+- Meanwhile the agent kept retrying report 90. When the Wi-Fi came back, the 15 reports it had buffered (90 to 104) were all accepted at 21:35:59, in order, and `[RESOLVED] laptop` arrived the same second. `[RESOLVED] laptop-ssh` followed at 21:36:53.
+
+The watchdog runs on the laptop, so it lost the collector too. At 21:34:43 it tried to send `[DOWN] collector`, could not reach ntfy, and gave up after its retries at 21:35:19. Once the network was back, its `[RESOLVED] collector` reached the phone at 21:36:41 on its own, for a collector that had never been down. From the laptop, "the collector is gone" and "I am offline" look the same.
+
+### Turn off the hotspot
+
+The three machines share a phone hotspot, so turning it off cut every machine off from the others and from ntfy. The laptop's and desktop's last reports before the cut arrived at 21:39:43.
+
+- The collector marked the laptop DOWN at 21:40:13 and the desktop at 21:40:18. The Pi's own agent reports over localhost and stayed UP.
+- Every alert failed to reach ntfy. The collector sends alerts one at a time and gives up on each after about 42 s of retries, so `[DOWN] laptop`, `[DOWN] desktop` and `[DOWN] desktop-ssh` were each given up in turn, the last at 21:42:23.
+- When the hotspot came back, `[DOWN] laptop-ssh`, next in the queue, got through at 21:42:35, 9 s before `[RESOLVED] laptop` at 21:42:44. The laptop's 18 buffered reports (128 to 145) were accepted in order in that second.
+- The desktop did not rejoin the hotspot by itself and was reconnected by hand. Its 25 buffered reports (154 to 178) were accepted in order at 21:43:54. `[RESOLVED] desktop-ssh` arrived at 21:43:53 and `[RESOLVED] desktop`, "Lasted 3m39s", at 21:43:54.
+- The watchdog's `[DOWN] collector` was given up at 21:41:49, and `[RESOLVED] collector` arrived alone at 21:43:11, as in the laptop test.
+
+So no report was lost in the cut, but most of its alerts were: the phone got 1 of the 5 `[DOWN]` alerts, and that one after the network was already back. An alert that can't be sent should not hold up the ones behind it, and alerts still unsent when the network returns need resending or merging into one summary.
 
 ### Burn alerts on one machine
 
@@ -159,6 +187,8 @@ Found by the failure tests. Times are from the ntfy topic's message log.
 ## Next steps
 
 - **Canary rollouts with automatic rollback.** A `dhmctl rollout` command would install a new agent version on one machine first, compare its rejected reports, missed reports, check failures and burn rate with the machines still on the old version, and promote the release or roll it back on its own.
+- **Alerts that survive a network cut.** The hotspot test lost 4 of 5 `[DOWN]` alerts, as each failed alert blocks the queue for 42 s and is then dropped. The collector would keep unsent alerts, try them side by side, and send what is still open as one message when ntfy is back.
+- **A watchdog that knows when it is the one cut off.** The watchdog would check it can reach another machine before blaming the collector, and send `[RESOLVED]` only after a `[DOWN]` that was delivered, so a laptop going offline doesn't later report a collector outage that never happened.
 - **A ticket tier for slow budget loss.** The SRE Workbook adds a third burn rule, 10% of the budget in 3 days, which raises a ticket instead of paging. It is left out because the project has no ticket queue, only phone alerts.
 
 ## Build
