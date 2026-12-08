@@ -735,7 +735,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "dhm_slo_burn_rate_1h",
+          "expr": "dhm_slo_burn_rate{window=\"1h\"}",
           "legendFormat": "{{service}}"
         }
       ],

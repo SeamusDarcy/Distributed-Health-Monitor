@@ -36,7 +36,7 @@ std::vector<MetricFamily> CollectorCore::Metrics(absl::Time now) const {
     auto slo_uptime = Gauge("dhm_slo_uptime_percent", "Checks passed in the SLO window");
     auto target = Gauge("dhm_slo_target_percent", "SLO target");
     auto budget = Gauge("dhm_slo_budget_remaining_percent", "Error budget left");
-    auto burn = Gauge("dhm_slo_burn_rate_1h", "Error budget burn rate over the last hour");
+    auto burn = Gauge("dhm_slo_burn_rate", "Error budget burn rate over the last window");
     auto incident = Gauge("dhm_incident_open", "1 while the subject has an open incident");
 
     const std::lock_guard lock(mutex_);
@@ -79,7 +79,8 @@ std::vector<MetricFamily> CollectorCore::Metrics(absl::Time now) const {
         if (slo.has_uptime_percent()) Add(slo_uptime, by_service, slo.uptime_percent());
         Add(target, by_service, service.config.slo_target);
         Add(budget, by_service, slo.budget_remaining_percent());
-        if (slo.has_burn_rate_1h()) Add(burn, by_service, slo.burn_rate_1h());
+        if (slo.has_burn_rate_1h()) Add(burn, {{"service", name}, {"window", "1h"}}, slo.burn_rate_1h());
+        if (slo.has_burn_rate_6h()) Add(burn, {{"service", name}, {"window", "6h"}}, slo.burn_rate_6h());
         add_incident(name);
         for (const BurnRule& rule : kBurnRules) add_incident(BurnSubject(name, rule));
     }

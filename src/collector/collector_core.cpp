@@ -208,6 +208,7 @@ void CollectorCore::FillSlo(const ServiceState& service, absl::Time now, dhm::Se
     if (passed + failed > 0) entry.set_uptime_percent(100.0 * passed / (passed + failed));
     entry.set_budget_remaining_percent(100 * (1 - Over(failed, Budget(service))));
     if (const auto rate = BurnRate(service, now, absl::Hours(1))) entry.set_burn_rate_1h(*rate);
+    if (const auto rate = BurnRate(service, now, absl::Hours(6))) entry.set_burn_rate_6h(*rate);
 }
 
 dhm::ClusterStatus CollectorCore::GetStatus(absl::Time now) const {

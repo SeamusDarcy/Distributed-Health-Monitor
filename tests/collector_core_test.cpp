@@ -397,15 +397,21 @@ TEST_F(CollectorCoreSloTest, ABucketLeavesTheWindowAtItsExactStartPlusTheWindow)
     EXPECT_FALSE(Web(start + absl::Minutes(5)).has_uptime_percent());
 }
 
-TEST_F(CollectorCoreSloTest, BurnRateCountsOnlyTheLastHourAndIsUnsetWithoutResults) {
-    const absl::Time now = start + absl::Hours(5);
-    Result(false, now - absl::Hours(1));  // starts exactly an hour ago, so it has left the last hour
+TEST_F(CollectorCoreSloTest, BurnRatesCountOnlyTheirWindowAndAreUnsetWithoutResults) {
+    const absl::Time now = start + absl::Hours(7);
+    Result(false, now - absl::Hours(6));  // starts exactly 6 hours ago, so it has left both
     EXPECT_FALSE(Web(now).has_burn_rate_1h());
+    EXPECT_FALSE(Web(now).has_burn_rate_6h());
     EXPECT_DOUBLE_EQ(Web(now).uptime_percent(), 0);  // but it still counts in the window
+
+    Result(false, now - absl::Hours(1));  // left the last hour, but in the last 6
+    EXPECT_FALSE(Web(now).has_burn_rate_1h());
+    EXPECT_NEAR(Web(now).burn_rate_6h(), 100, 1e-9);
 
     Result(false, now - absl::Minutes(10));
     Result(true, now - absl::Minutes(5));
     EXPECT_NEAR(Web(now).burn_rate_1h(), 50, 1e-9);  // a failure ratio of 0.5 over the allowed 0.01
+    EXPECT_NEAR(Web(now).burn_rate_6h(), 2.0 / 3 * 100, 1e-9);
 }
 
 TEST(CollectorCoreSlo, ATargetOf100AllowsNoFailures) {

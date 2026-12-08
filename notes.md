@@ -26,6 +26,7 @@
 - Machines table -> both queries are now max by (agent), because on the Pi's dashboard each machine showed twice, its state on one row and its uptime on another, as the different metric names stopped the merge joining them
 - Saved incidents -> open incidents are now saved in the SLO file and reopened on start without an alert, because each collector restart on the Pi sent [DOWN] desktop-ssh again about 66 s later while the desktop was still off
 - Fast burn rule -> now opens at 2% of the budget in the last hour while the last 5 minutes burn at 14.4 or more, instead of at 10% in the last hour, because the 10% line can only be reached for targets above about 98.6%, so the 95% and 90% services were never covered
+- Burn rate metric -> dhm_slo_burn_rate_1h is now dhm_slo_burn_rate with a window label of 1h or 6h, because there are two windows now and one name with a label lets one dashboard query draw both
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -282,7 +283,7 @@
 ## dhmctl
 - dhmctl -> a small command-line program that asks the collector for its status and prints it, run as dhmctl status 
 - Status table -> one row per agent with name, last seen, CPU, memory, disk and temperature, a - means there is no value 
-- Services columns -> the services table also shows UPTIME, TARGET, BUDGET, BURN and INCIDENT, see the SLO numbers and Incidents sections 
+- Services columns -> the services table also shows UPTIME, TARGET, BUDGET, BURN 1H, BURN 6H and INCIDENT, see the SLO numbers and Incidents sections 
 - Last seen -> how long ago the collector got the agent's last report, worked out from the time passed in so tests can pick it 
 - Deadline -> how long dhmctl waits for the collector before giving up, so a down collector gives an error instead of a hang 
 - Exit code -> 0 means it worked and 1 means it didn't, so scripts can tell 
@@ -367,7 +368,7 @@
 - Expected checks -> window divided by the service's interval, 24h at 5s is 17280 
 - Error budget -> how many checks may fail, (1 - target) times the expected checks, 1% of 17280 is 172.8 
 - Budget remaining -> 1 minus failed divided by the budget, shown as a percent, it goes negative once the budget is used up 
-- Burn rate -> failure ratio of the last hour divided by (1 - target), 1.0 means failing exactly as fast as the target allows and 10 means ten times faster, a - means no results in the last hour 
+- Burn rate -> failure ratio of the last hour or the last 6 hours divided by (1 - target), 1.0 means failing exactly as fast as the target allows and 10 means ten times faster, a - means no results in that time 
 - 100% target -> the budget is 0, so any failure shows -inf% budget and an infinite burn rate 
 - std::erase_if -> deletes every item of a list or map that passes a test, used to drop old buckets 
 
@@ -532,3 +533,5 @@
 - Slow burn -> the failures in the last 6 hours have reached 5% of the budget and the last 30 minutes still burn at 6 or more, which catches a service failing too slowly for the fast burn but still emptying its budget in days
 - Slow burn incident -> subject like web slow burn, its own incident with its own alerts, saved and restored across a restart like the others
 - Reachable -> a rule with burn rate R can only fire when R times (1 - target) is 1 or less, as no more than every check can fail, so the fast burn covers targets from 93.1% and the slow burn from 83.3%, which takes in the 95% SSH and backup checks and, with the slow burn, the 90% laptop SSH check
+- window label -> on dhm_slo_burn_rate, 1h or 6h, the usual Prometheus way to export one measurement over several spans
+- BURN 1H and BURN 6H -> the two burn rate columns of dhmctl status, to be read against the 14.4 and 6 lines

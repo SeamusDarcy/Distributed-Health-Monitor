@@ -69,6 +69,7 @@ TEST(StatusTable, ListsServicesUnderTheAgents) {
     passed->set_slo_target_percent(99);
     passed->set_budget_remaining_percent(93.06);
     passed->set_burn_rate_1h(0.4);
+    passed->set_burn_rate_6h(0.2);
     auto* failed = status.add_services();
     failed->set_name("closed-port");
     failed->set_type("tcp");
@@ -79,6 +80,7 @@ TEST(StatusTable, ListsServicesUnderTheAgents) {
     failed->set_slo_target_percent(99.5);
     failed->set_budget_remaining_percent(-22.7);
     failed->set_burn_rate_1h(100);
+    failed->set_burn_rate_6h(16.7);
     failed->set_incident_open(true);
     auto* unchecked = status.add_services();
     unchecked->set_name("new");
@@ -90,8 +92,8 @@ TEST(StatusTable, ListsServicesUnderTheAgents) {
               "NAME  STATE  LAST SEEN  CPU   MEM    DISK   TEMP\n"
               "pi    UP     3s ago     6.1%  40.1%  79.8%  20.0C\n"
               "\n"
-              "NAME         TYPE  RESULT  LATENCY  UPTIME  TARGET  BUDGET  BURN   INCIDENT  ERROR\n"
-              "web-local    tcp   passed  12ms     100.0%  99.0%   93.1%   0.4    -         -\n"
-              "closed-port  tcp   failed  1ms      0.0%    99.5%   -22.7%  100.0  open      Connection refused\n"
-              "new          tcp   -       -        -       99.0%   100.0%  -      -         -\n");
+              "NAME         TYPE  RESULT  LATENCY  UPTIME  TARGET  BUDGET  BURN 1H  BURN 6H  INCIDENT  ERROR\n"
+              "web-local    tcp   passed  12ms     100.0%  99.0%   93.1%   0.4      0.2      -         -\n"
+              "closed-port  tcp   failed  1ms      0.0%    99.5%   -22.7%  100.0    16.7     open      Connection refused\n"
+              "new          tcp   -       -        -       99.0%   100.0%  -        -        -         -\n");
 }

@@ -71,7 +71,7 @@ std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) 
 
     if (status.services_size() > 0) {
         std::vector<std::vector<std::string>> services = {
-            {"NAME", "TYPE", "RESULT", "LATENCY", "UPTIME", "TARGET", "BUDGET", "BURN", "INCIDENT", "ERROR"}};
+            {"NAME", "TYPE", "RESULT", "LATENCY", "UPTIME", "TARGET", "BUDGET", "BURN 1H", "BURN 6H", "INCIDENT", "ERROR"}};
         for (const auto& service : status.services()) {
             const bool checked = service.has_last_check_passed();
             services.push_back(
@@ -82,6 +82,7 @@ std::string FormatStatusTable(const dhm::ClusterStatus& status, absl::Time now) 
                  Value(true, service.slo_target_percent(), "%"),
                  Value(true, service.budget_remaining_percent(), "%"),
                  Value(service.has_burn_rate_1h(), service.burn_rate_1h(), ""),
+                 Value(service.has_burn_rate_6h(), service.burn_rate_6h(), ""),
                  service.incident_open() ? "open" : "-",
                  service.last_error().empty() ? "-" : service.last_error()});
         }

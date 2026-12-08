@@ -55,6 +55,7 @@ message ServiceStatus {
   double budget_remaining_percent = 8;
   optional double burn_rate_1h = 9;         // unset with no results in the last hour
   bool incident_open = 10;
+  optional double burn_rate_6h = 11;        // unset with no results in the last 6 hours
 }
 
 // reply to getStatus
