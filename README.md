@@ -57,7 +57,9 @@ Alerts on the phone in the ntfy app, from the first evening on the three machine
 - **A burn alert needs a long and a short window to agree.** The long window (1 h or 6 h) decides whether enough of the budget has gone to be worth an alert, and the short one (5 or 30 minutes) lets it resolve within minutes of a recovery instead of when the failures leave the long window. The cost is a second window to explain, and a machine that is often off, like the laptop, opens a slow burn alert next to its `[DOWN]`.
 - **SLO history is kept in memory in one-minute buckets and saved to one JSON file, with the open incidents.** A database would add a service to run and back up. The cost is that the history lives on the Pi only. Saving the incidents means a restarted collector doesn't alert again for an outage it already reported, though a crash loses the last 60 s of changes: an incident opened in that time alerts again, and one resolved in that time sends a second resolved message.
 - **There is one collector.** If it dies, nothing checks the services, so the watchdog on another machine watches it and alerts directly.
-- **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet.
+- **A check tests what users depend on, not that a process answers.** The Grafana check asks Grafana whether its Prometheus data source works, since `/api/health` passed through the whole [wrong-clock outage](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock). The cost is a read-only Grafana token for the collector to keep.
+- **Docker and the collector wait for a synced clock at boot.** The Pi has no battery-backed clock and boots 57 days behind, and Grafana rejects its plugins with a wrong clock. The cost is a start about 49 s after boot instead of 15 to 35 s, and about 3 minutes late if there is no network at boot.
+- **Security comes from Tailscale.** gRPC runs without TLS or logins, which is only safe because the ports are reached over the private tailnet. On the Pi, the collector runs as its own sandboxed user, and its config and the Grafana token are readable only by root and that user, as the config holds the ntfy topic, which works like a password.
 - **CMake uses the system packages, and Bazel uses pinned copies.** CMake builds quickly on each machine, downloading only prometheus-cpp, which has no package. Bazel builds the same versions everywhere, at the cost of compiling gRPC from source once.
 - **Alerts go to ntfy.** An alert is one HTTP POST with a priority, and the phone app needs no account.
 
@@ -216,7 +218,7 @@ Not caused on purpose: found on 8 Dec 2026 while taking dashboard screenshots. T
 
 - **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast and slow burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
 - **Config.** Each field and each kind of wrong value, so a bad file is refused at start with the field named.
-- **Checks.** The HTTP, TCP, DNS and backup checks against local servers and files, including refused connections and timeouts.
+- **Checks.** The HTTP, TCP, DNS and backup checks against local servers and files, including refused connections, timeouts and the HTTP check's bearer token from a file.
 - **Agent.** The metric readers against sample `/proc` and `/sys` files, the report buffer and the retries.
 - **Whole programs.** Smoke tests send real gRPC reports to a collector on a free port. Binary tests start the real collector and agent, and check that they refuse to start without a valid config or name. The watchdog tests run its alert rule against a collector that answers and one that doesn't.
 
