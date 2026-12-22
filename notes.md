@@ -33,6 +33,7 @@
 - Grafana check -> now calls /api/datasources/uid/prometheus/health with a token instead of /api/health, because during the 8 Dec incident /api/health kept passing while the data source answered 404 Plugin not registered and every panel showed No data
 - Collector sandboxing -> ProtectSystem=strict, ProtectHome=read-only, PrivateTmp and RemoveIPC are now set in the collector's unit, because the spec review of the static user change found that dropping DynamicUser had silently dropped these protections it brought with it, on the service that reads the ntfy topic and the Grafana token
 - TCP timeout message -> now names the timeout from the config instead of the time that was left for that address, because on the laptop a check of localhost, which has two addresses, with a 1s timeout failed with timed out after 12.998us
+- Smallest interval and timeout -> the config now refuses less than 1ms, because they are cut to whole milliseconds and libcurl reads 0 as no limit, so on the laptop an HTTP check with a 0.5ms timeout against a server that never answers had no result after 6s and kept its worker busy
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -307,7 +308,7 @@
 ## Service config
 - Service -> something the collector checks, listed in the config with a name, a type (tcp, http, dns or backup), an SLO target and optional interval and timeout 
 - SLO target -> the percent of checks that should pass, from 0 to 100 
-- Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set) 
+- Interval and timeout -> how often a check runs (30s unless set) and how long it may take before it counts as failed (5s unless set), both at least 1ms 
 - Service rules -> unique name of a-z, 0-9 and - that no agent has either, a known type, the fields that type needs, and the errors name the bad field like services[0].port 
 - Service types -> tcp needs host and port, http needs url and can have expected_status like [200, 399] and bearer_token_file, dns needs host, port and query, backup needs status_file, a field of another type is rejected so a mix-up isn't ignored silently 
 - std::map -> list of keys with a value each, here it maps each service type to the fields it may have, so ParseService has one table instead of an if for every type 

@@ -156,11 +156,13 @@ TEST(Config, ServiceTargetMustBeBetween0And100) {
         "host": "pi", "port": 22, "slo_target": 100.5}]})", "slo_target");
 }
 
-TEST(Config, ServiceIntervalAndTimeoutMustBePositive) {
+TEST(Config, ServiceIntervalAndTimeoutMustBeAtLeastAMillisecond) {
     ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
-        "port": 22, "slo_target": 99, "interval_s": 0}]})", "interval_s");
+        "port": 22, "slo_target": 99, "interval_s": 0.0005}]})", "interval_s");
     ExpectBadField(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
-        "port": 22, "slo_target": 99, "timeout_s": -1}]})", "timeout_s");
+        "port": 22, "slo_target": 99, "timeout_s": 0.0005}]})", "timeout_s");
+    EXPECT_TRUE(ParseConfig(R"({"agents": ["pi"], "services": [{"name": "a", "type": "tcp", "host": "pi",
+        "port": 22, "slo_target": 99, "interval_s": 0.001, "timeout_s": 0.001}]})").ok());
 }
 
 TEST(Config, ServiceFieldsMustBeKnownAndTheRightType) {

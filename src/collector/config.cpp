@@ -114,13 +114,14 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     if (service.type == "dns" && service.query.empty()) return BadField(where, "query", "required");
     if (service.type == "backup" && service.status_file.empty()) return BadField(where, "status_file", "required");
     if (slo_target < 0 || slo_target > 100) return BadField(where, "slo_target", "required, from 0 to 100");
-    if (interval_s <= 0) return BadField(where, "interval_s", "must be more than 0");
-    if (timeout_s <= 0) return BadField(where, "timeout_s", "must be more than 0");
 
     service.port = static_cast<int>(port);
     service.slo_target = slo_target;
     service.interval = absl::Seconds(interval_s);
     service.timeout = absl::Seconds(timeout_s);
+    // both are cut to whole milliseconds later, and libcurl reads a timeout of 0 as no limit
+    if (service.interval < absl::Milliseconds(1)) return BadField(where, "interval_s", "must be at least 0.001");
+    if (service.timeout < absl::Milliseconds(1)) return BadField(where, "timeout_s", "must be at least 0.001");
     return service;
 }
 

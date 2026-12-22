@@ -288,7 +288,7 @@ Each service type has its own fields:
 | `dns` | `host`, `port` and `query`, the name to look up |
 | `backup` | `status_file`, written by `scripts/dhm-backup` |
 
-Every service may also set `interval_s` (default 30) and `timeout_s` (default 5). The collector checks the whole file at start and names the first wrong field.
+Every service may also set `interval_s` (default 30) and `timeout_s` (default 5), both at least 0.001. The collector checks the whole file at start and names the first wrong field.
 
 ## Deploy
 
