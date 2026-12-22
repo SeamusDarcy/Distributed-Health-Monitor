@@ -17,7 +17,7 @@ A small monitoring system in C++20 for three home machines: a Raspberry Pi 4, a 
 - [Postmortem: wrong clock at boot](#postmortem-empty-dashboard-after-the-pi-booted-with-a-wrong-clock): a real outage the monitor missed, as its Grafana check passed while the dashboard was empty, and the fix proven by re-running it
 - [Failure tests](#failure-tests): outages caused on purpose on the three machines, the alerts they sent and what they found
 - [Postmortem: repeated alerts](#postmortem-repeated-alerts-after-a-collector-restart): a bug the failure tests found, and its fix
-- [Testing](#testing): what the 166 test cases cover
+- [Testing](#testing): what the 167 test cases cover
 
 ## Architecture
 
@@ -214,7 +214,7 @@ Not caused on purpose: found on 8 Dec 2026 while taking dashboard screenshots. T
 
 ## Testing
 
-166 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
+167 GoogleTest cases in 18 files, plus a shell test for the backup script. They run with `ctest` or `bazelisk test //...`, as in [Build](#build).
 
 - **Collector rules.** The collector core takes the time as an input, so agent states, incidents, fast and slow burn, the SLO numbers and incidents saved across a restart are tested at exact times, with no sleeps.
 - **Config.** Each field and each kind of wrong value, so a bad file is refused at start with the field named.

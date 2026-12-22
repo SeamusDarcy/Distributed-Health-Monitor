@@ -36,6 +36,15 @@ TEST(BackupCheck, FailsAtExactly25Hours) {
     EXPECT_THAT(result.error, HasSubstr("too old"));
 }
 
+TEST(BackupCheck, FailsMoreThan5MinutesInTheFuture) {
+    EXPECT_TRUE(CheckStatusFile(Status(-300, 0)).passed);
+
+    const CheckResult result = CheckStatusFile(Status(-301, 0));
+
+    EXPECT_FALSE(result.passed);
+    EXPECT_THAT(result.error, HasSubstr("5m1s in the future"));
+}
+
 TEST(BackupCheck, FailsNamingTheExitCode) {
     const CheckResult result = CheckStatusFile(Status(60, 1));
 

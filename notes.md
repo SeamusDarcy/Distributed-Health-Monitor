@@ -34,6 +34,7 @@
 - Collector sandboxing -> ProtectSystem=strict, ProtectHome=read-only, PrivateTmp and RemoveIPC are now set in the collector's unit, because the spec review of the static user change found that dropping DynamicUser had silently dropped these protections it brought with it, on the service that reads the ntfy topic and the Grafana token
 - TCP timeout message -> now names the timeout from the config instead of the time that was left for that address, because on the laptop a check of localhost, which has two addresses, with a 1s timeout failed with timed out after 12.998us
 - Smallest interval and timeout -> the config now refuses less than 1ms, because they are cut to whole milliseconds and libcurl reads 0 as no limit, so on the laptop an HTTP check with a 0.5ms timeout against a server that never answers had no result after 6s and kept its worker busy
+- Backup in the future -> now fails the backup check, because a negative age counted as under 25 hours, so on the laptop a status file dated 57 days ahead passed, and a Pi whose clock is behind would see an old backup as fresh
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -356,7 +357,8 @@
 - Status file -> small JSON like {"finished_at": 1764633600, "exit_code": 0}, finished_at is Unix seconds 
 - Unix seconds -> seconds since 1 January 1970, date +%s prints it, so a shell script can write it with no date parsing 
 - Too old -> exactly 25 hours already fails, 25 hours is the limit and less than it passes 
-- Failures -> say which one it is: file missing, file malformed, exit code N or last run too old 
+- In the future -> a finish time more than 5 minutes ahead of the collector's clock fails, the 5 minutes allow for a small clock correction 
+- Failures -> say which one it is: file missing, file malformed, exit code N, last run too old or last run in the future 
 
 ## Docker Compose
 - Docker Compose -> starts several containers from one file, compose.yaml runs Grafana, Caddy, Pi-hole and Prometheus with docker compose up -d 
