@@ -102,7 +102,7 @@ absl::StatusOr<Service> ParseService(const nlohmann::json& entry, const std::str
     }
     if (type_fields->second.contains("host") && service.host.empty()) return BadField(where, "host", "required");
     if (type_fields->second.contains("port") &&
-        (port != static_cast<int>(port) || port < 1 || port > 65535)) {
+        (port < 1 || port > 65535 || port != static_cast<int>(port))) {
         return BadField(where, "port", "required, a whole number from 1 to 65535");
     }
     if (service.type == "http" && !service.url.starts_with("http://") && !service.url.starts_with("https://")) {

@@ -35,6 +35,7 @@
 - TCP timeout message -> now names the timeout from the config instead of the time that was left for that address, because on the laptop a check of localhost, which has two addresses, with a 1s timeout failed with timed out after 12.998us
 - Smallest interval and timeout -> the config now refuses less than 1ms, because they are cut to whole milliseconds and libcurl reads 0 as no limit, so on the laptop an HTTP check with a 0.5ms timeout against a server that never answers had no result after 6s and kept its worker busy
 - Backup in the future -> now fails the backup check, because a negative age counted as under 25 hours, so on the laptop a status file dated 57 days ahead passed, and a Pi whose clock is behind would see an old backup as fresh
+- Port check -> the range is now checked before the port is turned into a whole number, because the sanitizer run on the laptop reported that 1e300 doesn't fit in an int, which C++ leaves undefined
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
