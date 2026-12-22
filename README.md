@@ -421,8 +421,8 @@ An older install ran the collector with `DynamicUser=yes`. systemd moves its `/v
 ### 6. Laptop: watchdog
 
 ```sh
-sudo cp systemd/watchdog.env.example /etc/dhm/watchdog.env
-sudoedit /etc/dhm/watchdog.env     # DHM_NTFY_TOPIC=the same topic
+sudo install -m 600 systemd/watchdog.env.example /etc/dhm/watchdog.env
+sudoedit /etc/dhm/watchdog.env     # FLAGS_ntfy_topic=the same topic
 sudo systemctl enable --now dhm-watchdog
 ```
 

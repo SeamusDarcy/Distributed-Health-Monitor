@@ -36,6 +36,7 @@
 - Smallest interval and timeout -> the config now refuses less than 1ms, because they are cut to whole milliseconds and libcurl reads 0 as no limit, so on the laptop an HTTP check with a 0.5ms timeout against a server that never answers had no result after 6s and kept its worker busy
 - Backup in the future -> now fails the backup check, because a negative age counted as under 25 hours, so on the laptop a status file dated 57 days ahead passed, and a Pi whose clock is behind would see an old backup as fresh
 - Port check -> the range is now checked before the port is turned into a whole number, because the sanitizer run on the laptop reported that 1e300 doesn't fit in an int, which C++ leaves undefined
+- Watchdog topic -> now read from the environment and its file is only readable by root, because on the laptop /etc/dhm/watchdog.env could be read by every user, and the topic was on the command line, which every user can see in ps
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
@@ -489,6 +490,7 @@
 - RestartSec -> the pause before restarting, so a crashing program doesn't spin
 - StartLimitIntervalSec=0 -> systemd never gives up restarting
 - EnvironmentFile -> a file in /etc/dhm with each machine's settings, so the same unit works everywhere
+- --fromenv=ntfy_topic -> an Abseil option that reads a flag from the environment variable FLAGS_ntfy_topic, and only the program's own user and root can see its environment
 - DynamicUser -> runs the program as a temporary user with few rights, instead of root, the agent and watchdog still use it
 - User=dhm-collector -> the collector runs as a fixed system user made with useradd --system, so its group can own the secret files in /etc/dhm
 - NoNewPrivileges -> the program and anything it starts can never gain more rights, set on the collector like on the backup service
