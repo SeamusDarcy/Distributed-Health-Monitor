@@ -51,6 +51,6 @@ TEST(TcpCheck, FailsWithTimeoutWhenTheConnectNeverFinishes) {
 
     for (const int fd : fillers) close(fd);
     EXPECT_FALSE(result.passed);
-    EXPECT_THAT(result.error, HasSubstr("timed out"));
+    EXPECT_EQ(result.error, "timed out after 200ms");
     EXPECT_GE(result.latency, absl::Milliseconds(150));
 }

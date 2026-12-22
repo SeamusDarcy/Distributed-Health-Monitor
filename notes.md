@@ -32,6 +32,7 @@
 - Boot order -> Docker and the collector now wait for time-sync.target, because on 8 Dec the Pi booted believing it was 12 Oct, Docker started Grafana before chrony fixed the clock, Grafana rejected its Prometheus plugin's signature as invalid, and the dashboard stayed empty for about 50 minutes until Grafana was restarted by hand
 - Grafana check -> now calls /api/datasources/uid/prometheus/health with a token instead of /api/health, because during the 8 Dec incident /api/health kept passing while the data source answered 404 Plugin not registered and every panel showed No data
 - Collector sandboxing -> ProtectSystem=strict, ProtectHome=read-only, PrivateTmp and RemoveIPC are now set in the collector's unit, because the spec review of the static user change found that dropping DynamicUser had silently dropped these protections it brought with it, on the service that reads the ntfy topic and the Grafana token
+- TCP timeout message -> now names the timeout from the config instead of the time that was left for that address, because on the laptop a check of localhost, which has two addresses, with a 1s timeout failed with timed out after 12.998us
 
 ## Compose security
 - Metrics and Prometheus -> neither asks for a login, so anyone on the LAN can read the machine and service names and numbers, the router must have no port forward for 9400 or 9090 
